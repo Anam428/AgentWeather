@@ -1,0 +1,56 @@
+import os
+import numpy as np
+import pandas as pd
+import requests
+from .config import TARGETS, required
+
+def get(url,params):
+    # Do not expose request URLs containing API tokens through exceptions.
+    try:
+        r=requests.get(url,params=params,timeout=30)
+        r.raise_for_status()
+        return r.json()
+    except requests.RequestException as exc:
+        raise RuntimeError(f'Provider request failed ({type(exc).__name__})') from None
+
+def collect():
+    lat=float(os.getenv('LATITUDE','24.8607')); lon=float(os.getenv('LONGITUDE','67.0011'))
+    w=get('https://api.openweathermap.org/data/3.0/onecall',{'lat':lat,'lon':lon,'appid':required('OPENWEATHER_API_KEY'),'units':'metric','exclude':'minutely,daily,alerts'})
+    a=get('https://api.waqi.info/feed/'+os.getenv('AQICN_STATION','karachi')+'/',{'token':required('AQICN_TOKEN')})
+    if a.get('status')!='ok':raise RuntimeError('AQICN returned an unsuccessful station response')
+    c=w['current']; aq=a['data']; t=pd.to_datetime(c['dt'],unit='s',utc=True).floor('h')
+    at=pd.to_datetime(aq['time'].get('iso') or aq['time']['s'],utc=True)
+    if abs(t-at)>pd.Timedelta('2h'):raise ValueError('AQICN observation is too stale to align with weather')
+    direction=np.deg2rad(c.get('wind_deg',np.nan))
+    # pop is a provider forecast, never an observed training label.
+    row={'timestamp':t,'aqi':float(aq['aqi']),'temperature':c['temp'],'humidity':c['humidity'],'uv':c.get('uvi',np.nan),'wind_speed':c['wind_speed'],'wind_sin':np.sin(direction),'wind_cos':np.cos(direction),'precipitation':c.get('rain',{}).get('1h',0)+c.get('snow',{}).get('1h',0),'rain_probability':np.nan,'source':'openweather_aqicn','aqicn_timestamp':at.isoformat()}
+    return pd.DataFrame([row]),{'weather':w,'air_quality':a}
+
+def features(raw):
+    df=raw.copy();df['timestamp']=pd.to_datetime(df['timestamp'],utc=True)
+    df=df.sort_values('timestamp').drop_duplicates('timestamp',keep='last').set_index('timestamp').asfreq('h')
+    # Observed occurrence is the verification target for predicted rain probability.
+    df['rain_probability']=(df['precipitation']>0).astype(float).where(df['precipitation'].notna())
+    observed=df[TARGETS].copy()
+    df[TARGETS]=df[TARGETS].ffill(limit=2)
+    out=df[TARGETS].copy()
+    for col in TARGETS:
+        out[col+'_missing']=observed[col].isna().astype(int)
+        out[col+'_lag24']=df[col].shift(24)
+        out[col+'_mean24']=df[col].rolling(24,min_periods=12).mean()
+        out[col+'_change']=df[col].diff()
+    out['hour_sin']=np.sin(out.index.hour*2*np.pi/24)
+    out['hour_cos']=np.cos(out.index.hour*2*np.pi/24)
+    out['month']=out.index.month;out['dayofweek']=out.index.dayofweek
+    for col in TARGETS:out['y_'+col]=observed[col].shift(-24)
+    return out.reset_index()
+
+def demo(days=60):
+    rng=np.random.default_rng(42);n=days*24;t=np.arange(n);cycle=np.sin(2*np.pi*t/24)
+    rain=rng.binomial(1,.06,n)*rng.gamma(2,2,n)
+    angle=(t/24+rng.normal(0,.2,n))
+    values=[80+20*cycle+rng.normal(0,8,n),28+5*cycle+rng.normal(0,1,n),rain,(rain>0).astype(float),65-12*cycle+rng.normal(0,3,n),np.maximum(0,8*cycle),4+cycle+rng.random(n),np.sin(angle),np.cos(angle)]
+    df=pd.DataFrame(dict(zip(TARGETS,values)))
+    df['timestamp']=pd.date_range(end=pd.Timestamp.now(tz='UTC').floor('h'),periods=n,freq='h')
+    df['source']='synthetic_demo'
+    return df

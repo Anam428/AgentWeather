@@ -1,0 +1,47 @@
+name: Live forecasting
+on:
+  schedule:
+    - cron: '17 * * * *'
+  workflow_dispatch:
+    inputs:
+      job:
+        type: choice
+        options: [hourly, train]
+        default: hourly
+permissions:
+  contents: read
+concurrency:
+  group: live-weather
+  cancel-in-progress: false
+jobs:
+  pipeline:
+    if: vars.LIVE_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      STORE: hopsworks
+      CITY: ${{ vars.CITY || 'Karachi' }}
+      LATITUDE: ${{ vars.LATITUDE || '24.8607' }}
+      LONGITUDE: ${{ vars.LONGITUDE || '67.0011' }}
+      AQICN_STATION: ${{ vars.AQICN_STATION || 'karachi' }}
+      HOPSWORKS_PROJECT: ${{ vars.HOPSWORKS_PROJECT }}
+      HOPSWORKS_API_KEY: ${{ secrets.HOPSWORKS_API_KEY }}
+      OPENWEATHER_API_KEY: ${{ secrets.OPENWEATHER_API_KEY }}
+      AQICN_TOKEN: ${{ secrets.AQICN_TOKEN }}
+      GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: pip
+      - run: pip install -r requirements.txt
+      - name: Daily training
+        if: github.event.inputs.job == 'train' || (github.event_name == 'schedule' && github.event.schedule == '17 * * * *')
+        run: |
+          if [ "${{ github.event.inputs.job }}" = train ] || [ "$(date -u +%H)" = 02 ]; then
+            python -m agentweather.cli train
+          fi
+      - name: Ingest and forecast with drift-triggered training
+        if: github.event.inputs.job != 'train'
+        run: python -m agentweather.cli hourly
