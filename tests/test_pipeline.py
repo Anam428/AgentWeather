@@ -75,3 +75,13 @@ def test_air_quality_history_preserves_all_requested_fields(monkeypatch):
     assert frame.iloc[0].us_aqi==70 and frame.iloc[0].uv_index==2
     assert frame.timestamp.dt.tz is not None
     assert frame.iloc[0].aq_source=='open_meteo_cams_modelled_air_quality'
+
+def test_auto_store_reports_fallback_without_credentials(tmp_path,monkeypatch):
+    import agentweather.store as module
+    monkeypatch.setattr(module,'ROOT',tmp_path)
+    monkeypatch.setenv('STORE','auto');monkeypatch.delenv('HOPSWORKS_API_KEY',raising=False)
+    store=module.Store()
+    assert not store.cloud
+    assert 'fallback' in store.status
+    store.put('state',pd.DataFrame([{'id':'latest','payload':'artifact'}]))
+    assert store.read('state').iloc[0].payload=='artifact'

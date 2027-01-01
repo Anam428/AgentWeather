@@ -8,6 +8,9 @@ try:
         if isinstance(value,(str,int,float)):os.environ.setdefault(key,str(value))
 except FileNotFoundError:
     pass
+from pathlib import Path
+if 'DATA_DIR' not in os.environ and (Path(__file__).parent/'snapshots/karachi').exists():
+    os.environ['DATA_DIR']=str(Path(__file__).parent/'snapshots/karachi')
 from agentweather.config import ROOT,CITY,TARGETS
 from agentweather.store import Store
 st.set_page_config(page_title='AgentWeather',page_icon='🌤️',layout='wide')
@@ -16,6 +19,11 @@ st.caption('AGENTWEATHER  /  '+CITY.upper())
 st.title('Your city, a day ahead')
 st.write('Weather, air quality and agent activity in one place.')
 store=Store()
+st.caption(store.status)
+if (ROOT/'snapshot.json').exists():
+    metadata=json.loads((ROOT/'snapshot.json').read_text())
+    st.warning('HISTORICAL REPLAY · Modelled Karachi data. Not a current live forecast.')
+    st.caption('Snapshot valid through '+metadata['last_observation']+' · Open-Meteo / CAMS and weather reanalysis')
 if (ROOT/'DEMO').exists():st.warning('SYNTHETIC DEMO · Generated data and demo model results. These are not real weather forecasts.')
 state=store.read('state')
 if state.empty:
@@ -23,7 +31,7 @@ if state.empty:
 s=json.loads(state.iloc[-1].payload);p=s['forecast']
 cols=st.columns(6)
 for col,label,value in zip(cols,['Air quality','Temperature','Rain','Humidity','UV index','Wind'],[f"{p['aqi']:.0f} AQI",f"{p['temperature']:.1f} °C",f"{p['precipitation']:.1f} mm · {p['rain_probability']:.0%}",f"{p['humidity']:.0f}%",f"{p['uv']:.1f}",f"{p['wind_speed']:.1f} m/s · {p['wind_direction']:.0f}°"]):col.metric(label,value)
-st.caption('Each forecast is valid 24 hours after its issue time. The ledger below includes exact times.')
+st.caption('Each model prediction targets 24 hours after its input origin. The ledger records issue, origin and valid times.')
 tabs=st.tabs(['Weather report','Forecast ledger','Agent activity','Drift & failures','Explore data','Models & explanations'])
 with tabs[0]:
     st.subheader('The daily outlook');st.write(s['report'])
@@ -52,7 +60,11 @@ with tabs[5]:
             report=load(store)['report']
         else:report=json.loads(path.read_text())
         st.dataframe(pd.DataFrame([{'model':m,'metric':c,**v} for m,rows in report.items() for c,v in rows.items()]),width='stretch')
-    if st.button('Calculate SHAP explanation'):
+    cached=ROOT/'explanation.json'
+    if cached.exists():
+        explanation=json.loads(cached.read_text())
+        st.plotly_chart(px.bar(x=explanation['values'],y=explanation['features'],orientation='h',labels={'x':'SHAP value for AQI','y':'Feature'}),width='stretch')
+    if not cached.exists() and st.button('Calculate SHAP explanation'):
         try:
             import shap
             from agentweather.models import load

@@ -1,0 +1,1 @@
+[{"time":"2027-01-01T15:39:00.602878+00:00","metric":"temperature_mean24","drift_type":"data","score":7.7364674603,"threshold":3.0,"action":"request_training","id":"a397c09a-56c5-454d-9192-3a5e29c79972"}]

@@ -78,3 +78,9 @@ python -m agentweather.cli history --start 2026-10-01 --end 2026-12-29 --csv his
 ```
 
 The historical downloader joins weather reanalysis with the Open-Meteo Air Quality API on UTC timestamps. The Karachi download returned 2,160 hourly records, including pm2_5, pm10, us_aqi and uv_index from the air-quality endpoint. The archive weather endpoint returned null UV values, so UV is sourced explicitly from air quality. AQI and UV history are CAMS model estimates, not AQICN station observations. Provenance is retained and no missing historical values are invented. Validation on these histories measures agreement with modelled source data and does not establish accuracy against local station observations.
+
+## Ready-to-deploy historical dashboard
+
+The active display store is the committed CSV/JSON artifact snapshot in snapshots/karachi. It includes actual historical-model validation, a 24-point historical replay, activity logs, fallback call logs, EDA and a saved AQI SHAP explanation. It requires no secrets. Deploy dashboard/app.py using the [exact hosting steps](docs/deployment.md). The bundled data is modelled history and is clearly labelled, with no claim of live forecasts. Public hosting has not yet been confirmed in a hosting account.
+
+The Hopsworks project Feature Stores endpoint returned an empty list for project 19653. STORE=auto provides an explicit, visible fallback and STORE=hopsworks remains strict. Missing managed storage means the original course Hopsworks requirement remains outstanding.

@@ -1,0 +1,47 @@
+name: Historical artifact pipeline
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '43 3 * * *'
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      STORE: local
+      DATA_DIR: runtime/artifacts
+      MPLCONFIGDIR: runtime/matplotlib
+      OMP_NUM_THREADS: '2'
+      OPENBLAS_NUM_THREADS: '2'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install 'torch>=2.5,<3' --index-url https://download.pytorch.org/whl/cpu
+      - run: pip install 'numpy<3' 'pandas<3' scikit-learn statsmodels shap langgraph requests python-dotenv joblib
+      - name: Download and train on modelled historical data
+        run: |
+          mkdir -p runtime/artifacts
+          python - <<'PY'
+          from datetime import datetime,timedelta,timezone
+          import subprocess
+          end=datetime.now(timezone.utc).date()-timedelta(days=5)
+          start=end-timedelta(days=89)
+          subprocess.run(['python','-m','agentweather.cli','history','--start',str(start),'--end',str(end),'--csv','runtime/artifacts/history.csv'],check=True)
+          PY
+          python -m agentweather.cli backfill --csv runtime/artifacts/history.csv
+          python -m agentweather.cli train
+          python scripts/build_snapshot.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: karachi-historical-dashboard
+          path: snapshots/karachi/
+          retention-days: 14
+      - uses: actions/upload-artifact@v4
+        with:
+          name: karachi-trained-model
+          path: runtime/artifacts/champion.joblib
+          retention-days: 14

@@ -40,10 +40,10 @@ def llm(store,agent,prompt,fallback):
     store.log('calls',agent=agent,prompt=prompt,response=response,latency_ms=(time.monotonic()-start)*1000,status=status)
     return response
 
-def run(store,frame):
+def run(store,frame,replay=False):
     artifact=load(store);cols=artifact['columns'];latest=frame.iloc[-1:]
     if latest[cols].isna().any(axis=None):raise RuntimeError('Newest observation lacks complete features. Refusing stale forecast.')
-    if pd.Timestamp.now(tz='UTC')-pd.to_datetime(latest.timestamp.iloc[0],utc=True)>pd.Timedelta('3h'):raise RuntimeError('Observations are stale. Ingest fresh data before forecasting.')
+    if not replay and pd.Timestamp.now(tz='UTC')-pd.to_datetime(latest.timestamp.iloc[0],utc=True)>pd.Timedelta('3h'):raise RuntimeError('Observations are stale. Ingest fresh data before forecasting.')
     ledger=store.read('ledger');prior=store.read('state')
     prior_state=json.loads(prior.iloc[-1]['payload']) if not prior.empty else {}
     issue=pd.to_datetime(latest.timestamp.iloc[0],utc=True)
