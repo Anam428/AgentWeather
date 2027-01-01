@@ -20,7 +20,7 @@ See [REPORT.md](REPORT.md) for actual chronological validation/test results, bas
 
 ## Reproduce locally
 
-Use Python 3.11, install the CPU build of PyTorch if needed, then install requirements.txt. JKS parser versions are pinned for SDK compatibility. Keep secrets in a private .env file based on .env.example.
+Use Python 3.11, install the CPU build of PyTorch if needed, then install requirements.txt. A narrow JKS certificate-conversion fallback uses standard Java keytool and cryptography when the SDK pyjks parser fails. It preserves TLS verification and writes private files with mode 0600. Java keytool must be available for that fallback. Keep secrets in a private .env file based on .env.example.
 
 ```bash
 python -m venv .venv

@@ -9,6 +9,8 @@ class Store:
         if mode in ['hopsworks','auto']:
             try:
                 import hopsworks
+                from .hopsworks_compat import install
+                install()
                 self.project=hopsworks.login(host=os.getenv('HOPSWORKS_HOST','eu-west.cloud.hopsworks.ai'),port=443,project=os.getenv('HOPSWORKS_PROJECT','agentweather_anam428'),api_key_value=required('HOPSWORKS_API_KEY'))
                 name=os.getenv('HOPSWORKS_FEATURE_STORE')
                 self.fs=self.project.get_feature_store(name=name) if name else self.project.get_feature_store()

@@ -3,6 +3,10 @@ import os,json,inspect,tempfile,hashlib,contextlib,io,importlib.metadata,traceba
 from pathlib import Path
 import pandas as pd
 import hopsworks
+import sys
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
+from agentweather.hopsworks_compat import install
+install()
 out={'dependency_versions':{name:importlib.metadata.version(name) for name in ['pyasn1','pyjks','cryptography']},'sdk_version':importlib.metadata.version('hopsworks'),'host':os.getenv('HOPSWORKS_HOST','eu-west.cloud.hopsworks.ai'),'port':443}
 def error(exc):
     text=''.join(traceback.format_exception(type(exc),exc,exc.__traceback__))
