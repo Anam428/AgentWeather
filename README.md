@@ -10,6 +10,13 @@ pinned: false
 
 # AgentWeather
 
+Public dashboard URL supplied by the owner and reachable over HTTPS
+
+https://anam428-agentweather-dashboardapp-cn9hox.streamlit.app/
+
+The hosted dashboard is a historical replay. HTTP availability has been checked, while hosted interactive panels still need runtime verification.
+
+
 Six weather and air-quality groups for Karachi, configurable through environment settings. Python pipelines train 24-hour-ahead regressors, execute four LangGraph agents and display forecasts, alerts, reports, drift and call failures in Streamlit.
 
 **Implementation and local synthetic demonstration are provided. Live API ingestion, Hopsworks compatibility, real-world model quality and public deployment require account setup and verification. No real validation scores or dashboard URL are claimed.**
@@ -91,6 +98,6 @@ The historical downloader joins weather reanalysis with the Open-Meteo Air Quali
 
 ## Ready-to-deploy historical dashboard
 
-The active display store is the committed CSV/JSON artifact snapshot in snapshots/karachi. It includes actual historical-model validation, a 24-point historical replay, activity logs, fallback call logs, EDA and a saved AQI SHAP explanation. It requires no secrets. Deploy dashboard/app.py using the [exact hosting steps](docs/deployment.md). The bundled data is modelled history and is clearly labelled, with no claim of live forecasts. Public hosting has not yet been confirmed in a hosting account.
+The active display store is the committed CSV/JSON artifact snapshot in snapshots/karachi. It includes actual historical-model validation, a 24-point historical replay, activity logs, fallback call logs, EDA and a saved AQI SHAP explanation. It requires no secrets. Deploy dashboard/app.py using the [exact hosting steps](docs/deployment.md). The bundled data is modelled history and is clearly labelled, with no claim of live forecasts. The owner supplied the public Streamlit URL above. Its HTTP page responds successfully.
 
 The Hopsworks project Feature Stores endpoint returned an empty list for project 19653. STORE=auto provides an explicit, visible fallback and STORE=hopsworks remains strict. Missing managed storage means the original course Hopsworks requirement remains outstanding.
