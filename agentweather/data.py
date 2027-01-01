@@ -2,12 +2,16 @@ import os
 import numpy as np
 import pandas as pd
 import requests
+from requests.adapters import HTTPAdapter
+from urllib3.util.retry import Retry
 from .config import TARGETS, required
 
 def get(url,params):
     # Do not expose request URLs containing API tokens through exceptions.
     try:
-        r=requests.get(url,params=params,timeout=30)
+        session=requests.Session()
+        session.mount('https://',HTTPAdapter(max_retries=Retry(total=3,connect=3,read=3,status=3,backoff_factor=1,status_forcelist=[429,500,502,503,504],allowed_methods=['GET'])))
+        r=session.get(url,params=params,timeout=(15,60))
         r.raise_for_status()
         return r.json()
     except requests.RequestException as exc:

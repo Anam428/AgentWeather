@@ -45,8 +45,13 @@ class Statistical:
         return self
     def predict(self,X):
         ex=self.xs.transform(X[:,:len(TARGETS)])
-        # Independent one-row predictions make inference batch-size invariant.
-        return np.column_stack([np.array([m.forecast(1,exog=row.reshape(1,-1))[0] for row in ex]) for m in self.models])
+        # Exact vectorization of independent one-step forecasts with frozen fitted state.
+        columns=[]
+        for model in self.models:
+            offset=float(model.forecast(1,exog=np.zeros((1,ex.shape[1])))[0])
+            coefficients=np.array([model.params[model.param_names.index(name)] for name in model.model.exog_names])
+            columns.append(offset+ex@coefficients)
+        return np.column_stack(columns)
 
 def scores(y,p):
     result={c:{'rmse':float(np.sqrt(mean_squared_error(y[:,j],p[:,j]))),'mae':float(mean_absolute_error(y[:,j],p[:,j])),'r2':float(r2_score(y[:,j],p[:,j]))} for j,c in enumerate(TARGETS)}

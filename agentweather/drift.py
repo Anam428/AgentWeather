@@ -18,7 +18,7 @@ def calibration(reference,validation,test):
     scores=maxima(validation);threshold=max(3.0,float(scores.quantile(.99)))
     # Known no-change windows sampled from reference, followed by an injected shift.
     null=[max(data_scores(reference,reference.iloc[i:i+24]).values()) for i in range(0,len(reference)-23,24)]
-    c=TARGETS[0];base=reference.tail(24).copy();shift=8*float(scale[c]);delay=None
+    c=TARGETS[0];base=reference.tail(24).copy().astype({c:float for c in TARGETS});shift=8*float(scale[c]);delay=None
     for hour in range(1,25):
         live=base.copy();live.iloc[-hour:,live.columns.get_loc(c)]+=shift
         if max(data_scores(reference,live).values())>threshold:delay=hour;break

@@ -151,3 +151,11 @@ def test_injected_llm_http_failure_logs_fallback(tmp_path,monkeypatch):
     assert agents.llm(store,'report','forecast','fixed fallback')=='fixed fallback'
     assert module.Store().read('calls').iloc[0].status=='fallback'
     assert len(module.Store().read('failures'))==1
+
+def test_statistical_vectorization_matches_independent_one_step_forecasts():
+    from agentweather.models import Statistical
+    rng=np.random.default_rng(5);X=rng.normal(size=(60,len(TARGETS)));y=.3*X+rng.normal(0,.1,X.shape)
+    model=Statistical((1,0,0)).fit(X,y)
+    ex=model.xs.transform(X[:3])
+    expected=np.column_stack([[float(m.forecast(1,exog=row.reshape(1,-1))[0]) for row in ex] for m in model.models])
+    assert np.allclose(model.predict(X[:3]),expected)
