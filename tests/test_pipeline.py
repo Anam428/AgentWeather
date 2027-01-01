@@ -178,3 +178,24 @@ def test_matured_forecast_error_triggers_drift_and_state_persists(tmp_path,monke
     fresh=module.Store();before=len(fresh.read('ledger'));agents.run(fresh,frame)
     assert len(module.Store().read('ledger'))==before
     assert len(module.Store().read('state'))==1
+
+def test_hopsworks_bulk_envelope_and_explicit_fallback(tmp_path,monkeypatch):
+    import agentweather.store as module
+    monkeypatch.setattr(module,'ROOT',tmp_path);monkeypatch.setenv('STORE','auto')
+    store=module.Store.__new__(module.Store);store.cloud=True;store.pending={};store.status='primary'
+    captured=[]
+    class Group:
+        def insert(self,data,**kwargs):captured.append(data.copy())
+    store.group=lambda name:Group()
+    store.put('features',pd.DataFrame([{'id':'one','temperature':25.0}]))
+    assert len(store.pending['features'])==1
+    assert store.flush()=={'features':1}
+    assert set(captured[0].columns)=={'id','payload_json'}
+    assert not store.pending
+    class FailedGroup:
+        def insert(self,*args,**kwargs):raise RuntimeError('injected backend failure')
+    store.group=lambda name:FailedGroup()
+    store.put('forecasts',pd.DataFrame([{'id':'one','aqi':90}]))
+    result=store.flush()
+    assert result['sync_error']=='RuntimeError' and not store.cloud
+    assert store.read('forecasts').iloc[0].aqi==90

@@ -28,15 +28,19 @@ def hazards(p):
     return [{'metric':m,'audience':aud,'message':text+'. '+{'general_public':'Follow local official advisories.','sensitive_groups':'Consider reducing exposure if you have relevant health conditions.','outdoor_workers':'Coordinate breaks and protective measures with your supervisor.'}[aud]} for m,hit,text in checks if hit for aud in ['general_public','sensitive_groups','outdoor_workers']]
 
 def llm(store,agent,prompt,fallback):
-    start=time.monotonic();status='fallback';response=fallback
+    start=time.monotonic();status='fallback';response=fallback;provider_code='not_called';http_status=0
     try:
         key=os.getenv('GROQ_API_KEY')
         if not key:raise RuntimeError('LLM key not configured')
         r=requests.post('https://api.groq.com/openai/v1/chat/completions',headers={'Authorization':'Bearer '+key},json={'model':os.getenv('GROQ_MODEL','llama-3.3-70b-versatile'),'messages':[{'role':'system','content':'Write concise factual weather text. Use only supplied numbers and hazards. Do not invent events or modify thresholds.'},{'role':'user','content':prompt}],'temperature':0},timeout=20)
-        r.raise_for_status();response=r.json()['choices'][0]['message']['content'];status='ok'
+        http_status=r.status_code
+        if not r.ok:
+            try:provider_code=str(r.json().get('error',{}).get('code','http_error'))
+            except ValueError:provider_code='http_error'
+        r.raise_for_status();response=r.json()['choices'][0]['message']['content'];status='ok';provider_code='ok'
     except Exception as exc:
         # Requests exceptions can contain URLs. Record type only.
-        store.log('failures',agent=agent,error=type(exc).__name__,fallback_used=True)
+        store.log('failures',agent=agent,error=type(exc).__name__,http_status=http_status,provider_code=provider_code,fallback_used=True)
     store.log('calls',agent=agent,prompt=prompt,response=response,latency_ms=(time.monotonic()-start)*1000,status=status)
     return response
 
