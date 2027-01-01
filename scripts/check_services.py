@@ -12,6 +12,7 @@ def check(name,url,params=None,headers=None,validate=None):
 for name in ['OPENWEATHER_API_KEY','AQICN_TOKEN','HOPSWORKS_API_KEY','GROQ_API_KEY']:
     results[name]={'configured':bool(os.getenv(name))}
 weather={'lat':24.8607,'lon':67.0011,'appid':os.getenv('OPENWEATHER_API_KEY',''),'units':'metric'}
+check('openweather_standard_key','https://api.openweathermap.org/data/2.5/weather',weather,validate=lambda x:{'has_weather':bool(x.get('main'))})
 check('karachi_current_weather','https://api.openweathermap.org/data/3.0/onecall',weather,validate=lambda x:{'has_current':bool(x.get('current')),'has_uv':'uvi' in x.get('current',{})})
 history={**weather,'dt':int((datetime.datetime.now(datetime.timezone.utc)-datetime.timedelta(days=7)).timestamp())}
 check('karachi_weather_history_sample','https://api.openweathermap.org/data/3.0/onecall/timemachine',history,validate=lambda x:{'observations_returned':len(x.get('data',[]))})
