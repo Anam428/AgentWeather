@@ -1,11 +1,11 @@
 """Real SDK probes. Public output contains versions, sanitized exceptions and counts only."""
-import os,json,inspect,tempfile,hashlib,contextlib,io,importlib.metadata
+import os,json,inspect,tempfile,hashlib,contextlib,io,importlib.metadata,traceback
 from pathlib import Path
 import pandas as pd
 import hopsworks
-out={'sdk_version':importlib.metadata.version('hopsworks'),'host':os.getenv('HOPSWORKS_HOST','eu-west.cloud.hopsworks.ai'),'port':443}
+out={'dependency_versions':{name:importlib.metadata.version(name) for name in ['pyasn1','pyjks','cryptography']},'sdk_version':importlib.metadata.version('hopsworks'),'host':os.getenv('HOPSWORKS_HOST','eu-west.cloud.hopsworks.ai'),'port':443}
 def error(exc):
-    text=str(exc)
+    text=''.join(traceback.format_exception(type(exc),exc,exc.__traceback__))
     for name in ['HOPSWORKS_API_KEY','OPENWEATHER_API_KEY','AQICN_TOKEN','GROQ_API_KEY']:
         if os.getenv(name):text=text.replace(os.environ[name],'[redacted]')
     return {'type':type(exc).__name__,'message':text}
