@@ -1,1 +1,1 @@
-[{"time":"2027-01-01T15:39:00.576424+00:00","agent":"report","error":"RuntimeError","fallback_used":true,"id":"742641f0-4c7c-4caa-b0f9-2622c240baf2"}]
+[{"time":"2027-01-01T16:43:42.161312+00:00","agent":"ingestion","error":"ValueError","fallback_used":true,"id":"67aa89e3-67d8-4c3d-a9df-cb7fb50ab29b"},{"time":"2027-01-01T16:43:43.367432+00:00","agent":"report","error":"HTTPError","fallback_used":true,"id":"887d9295-20cc-4df6-ab6c-ff3f60814f8f"}]

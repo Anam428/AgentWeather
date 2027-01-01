@@ -1,6 +1,6 @@
 {
-  "mode": "historical_replay",
-  "last_observation": "2026-12-29 23:00:00+00:00",
-  "source": "Open-Meteo / CAMS and reanalysis",
-  "model": "sarimax"
+  "mode": "live",
+  "last_observation": "2027-01-01 16:00:00+00:00",
+  "source": "Open-Meteo / CAMS and weather reanalysis",
+  "model": "sarimax_ar0"
 }
