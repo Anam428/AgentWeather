@@ -6,8 +6,7 @@
     "features": 2274,
     "raw": 1,
     "ledger": 240,
-    "activity": 8,
-    "calls": 1,
+    "activity": 7,
     "state": 1,
     "training": 1
   },
@@ -15,7 +14,7 @@
   "last_observation": "2027-01-01 17:00:00+00:00",
   "station_ingested": false,
   "bootstrap_training": false,
-  "extra_training_trigger": "controlled_drift_verification",
+  "extra_training_trigger": "daily",
   "drift_events": 0,
   "forecast_points": 24
 }
