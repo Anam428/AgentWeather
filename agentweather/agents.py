@@ -32,7 +32,7 @@ def llm(store,agent,prompt,fallback):
     try:
         key=os.getenv('GROQ_API_KEY')
         if not key:raise RuntimeError('LLM key not configured')
-        r=requests.post('https://api.groq.com/openai/v1/chat/completions',headers={'Authorization':'Bearer '+key},json={'model':os.getenv('GROQ_MODEL','llama-3.3-70b-versatile'),'messages':[{'role':'system','content':'Write concise factual weather text. Use only supplied numbers and hazards. Do not invent events or modify thresholds.'},{'role':'user','content':prompt}],'temperature':0},timeout=20)
+        r=requests.post('https://api.groq.com/openai/v1/chat/completions',headers={'Authorization':'Bearer '+key},json={'model':os.getenv('GROQ_MODEL','openai/gpt-oss-20b'),'messages':[{'role':'system','content':'Write concise factual weather text. Use only supplied numbers and hazards. Do not invent events or modify thresholds.'},{'role':'user','content':prompt}],'temperature':0},timeout=20)
         http_status=r.status_code
         if not r.ok:
             try:provider_code=str(r.json().get('error',{}).get('code','http_error'))
@@ -75,7 +75,7 @@ def run(store,frame,replay=False):
         return {'alerts':alerts}
     def report(s):
         previous=prior_state.get('report_date');today=issue.strftime('%Y-%m-%d')
-        if not report_required(previous,today,prior_state.get('alerts',[]),s['alerts']):
+        if not report_required(previous,today,prior_state.get('alerts',[]),s['alerts']) and prior_state.get('report_model')==os.getenv('GROQ_MODEL','openai/gpt-oss-20b'):
             return {'report':prior_state.get('report','')}
         fallback=f"{CITY} weather outlook for {issue+pd.Timedelta('24h')}. Temperature {s['forecast']['temperature']:.1f} °C, AQI {s['forecast']['aqi']:.0f}, rain chance {s['forecast']['rain_probability']:.0%}. {len(s['alerts'])} audience-specific hazard notices."
         result=llm(store,'report',json.dumps({'city':CITY,'valid_at':str(issue+pd.Timedelta('24h')),'forecast':s['forecast'],'alerts':s['alerts']}),fallback)
@@ -110,6 +110,6 @@ def run(store,frame,replay=False):
         graph.add_node(name,logged)
     graph.add_edge(START,'forecast');graph.add_edge('forecast','alert');graph.add_edge('alert','report');graph.add_edge('report','drift');graph.add_edge('drift',END)
     state=graph.compile().invoke({'run_id':str(uuid.uuid4())})
-    saved={**state,'mode':'historical_replay' if replay else 'live','last_observation':issue.isoformat(),'report_date':issue.strftime('%Y-%m-%d')}
+    saved={**state,'report_model':os.getenv('GROQ_MODEL','openai/gpt-oss-20b'),'mode':'historical_replay' if replay else 'live','last_observation':issue.isoformat(),'report_date':issue.strftime('%Y-%m-%d')}
     store.put('state',pd.DataFrame([{'id':'latest','payload':json.dumps(saved)}]))
     return state

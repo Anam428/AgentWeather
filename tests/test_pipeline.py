@@ -199,3 +199,17 @@ def test_hopsworks_bulk_envelope_and_explicit_fallback(tmp_path,monkeypatch):
     result=store.flush()
     assert result['sync_error']=='RuntimeError' and not store.cloud
     assert store.read('forecasts').iloc[0].aqi==90
+
+def test_stale_station_never_becomes_current_aqi(monkeypatch):
+    import agentweather.data as module
+    now=pd.Timestamp.now(tz='UTC').floor('h')
+    def fake(url,params):
+        if 'air-quality-api' in url:return {'hourly':{'time':[now.isoformat()],'us_aqi':[88]}}
+        if 'open-meteo' in url:return {'hourly':{'time':[now.isoformat()],'temperature_2m':[25],'relative_humidity_2m':[60],'precipitation':[0],'wind_speed_10m':[3],'wind_direction_10m':[90],'uv_index':[2]}}
+        if 'openweathermap' in url:return {'dt':int(now.timestamp()),'main':{'temp':26,'humidity':60},'wind':{'speed':3,'deg':90}}
+        return {'status':'ok','data':{'aqi':999,'time':{'iso':(now-pd.Timedelta('5d')).isoformat(),'tz':'+05:00'}}}
+    monkeypatch.setattr(module,'get',fake);monkeypatch.setenv('OPENWEATHER_API_KEY','test');monkeypatch.setenv('AQICN_TOKEN','test')
+    frame,_=module.collect()
+    assert frame.iloc[0].aqi==88 and frame.iloc[0].temperature==26
+    assert not frame.iloc[0].aqicn_station_accepted
+    assert frame.iloc[0].aqi_source=='open_meteo_cams_stale_station_fallback'

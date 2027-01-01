@@ -22,7 +22,7 @@ if not existing.empty and 'aqi_source' in existing:
 ingest(store,recent)
 station=False
 try:
-    row,payload=collect();ingest(store,row);station=True
+    row,payload=collect();store.log('raw',payload=json.dumps(payload));ingest(store,row);station=bool(row.iloc[0].get('aqicn_station_accepted',False))
 except Exception as exc:store.log('failures',agent='ingestion',error=type(exc).__name__,detail=str(exc) if isinstance(exc,ValueError) else 'Provider request failed; credentials omitted',fallback_used=True)
 if store.cloud:
     register_local_artifact(store)
@@ -33,10 +33,12 @@ if store.cloud:
 frame=features(store.read('observations'));result=run(store,frame)
 training=store.read('training');today=datetime.now(timezone.utc).date().isoformat()
 last_training=str(training.iloc[-1]['time'])[:10] if not training.empty else ''
-reason='drift' if result['retrain'] else 'daily' if last_training!=today else None
-if reason=='drift':
+reason='drift' if result['retrain'] else 'daily' if last_training!=today or os.getenv('FORCE_TRAINING')=='true' else None
+if os.getenv('VERIFY_DRIFT_TRAINING')=='true':
+    result['controlled_test']=True;reason='controlled_drift_verification'
+if reason in ['drift','controlled_drift_verification']:
     from agentweather.scheduling import retrain_if_requested
-    retrain_if_requested(result,frame,store,train)
+    retrain_if_requested({**result,'retrain':True},frame,store,train)
 elif reason=='daily':
     store.log('activity',agent='training',decision='training_started',trigger=reason)
     train(frame,store)

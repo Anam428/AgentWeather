@@ -3,6 +3,13 @@ on:
   schedule:
     - cron: '23 * * * *'
   workflow_dispatch:
+    inputs:
+      force_training:
+        type: boolean
+        default: false
+      verify_drift_training:
+        type: boolean
+        default: false
 permissions:
   contents: write
   actions: read
@@ -15,6 +22,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
+      FORCE_TRAINING: ${{ inputs.force_training && 'true' || 'false' }}
+      VERIFY_DRIFT_TRAINING: ${{ inputs.verify_drift_training && 'true' || 'false' }}
       STORE: auto
       HOPSWORKS_HOST: eu-west.cloud.hopsworks.ai
       HOPSWORKS_PROJECT: agentweather_anam428

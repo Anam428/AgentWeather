@@ -33,10 +33,19 @@ def collect():
     if a.get('status')!='ok':raise RuntimeError('AQICN returned an unsuccessful station response')
     c={'dt':w['dt'],'temp':w['main']['temp'],'humidity':w['main']['humidity'],'wind_speed':w['wind']['speed'],'wind_deg':w['wind'].get('deg',np.nan),'rain':w.get('rain',{}),'snow':w.get('snow',{})}; aq=a['data']; t=pd.to_datetime(c['dt'],unit='s',utc=True).floor('h')
     at=pd.to_datetime(aq['time'].get('iso') or aq['time']['s'],utc=True)
-    if abs(t-at)>pd.Timedelta('2h'):raise ValueError('AQICN observation is too stale to align with weather')
+    station_fresh=abs(t-at)<=pd.Timedelta('2h')
+    if station_fresh:
+        aqi_value=float(aq['aqi']);aqi_source='aqicn_station'
+    else:
+        air=get('https://air-quality-api.open-meteo.com/v1/air-quality',{'latitude':lat,'longitude':lon,'timezone':'UTC','past_days':1,'forecast_days':1,'hourly':'us_aqi'})['hourly']
+        air_times=pd.to_datetime(air['time'],utc=True)
+        matches=np.flatnonzero(air_times==t)
+        if not len(matches):raise ValueError('No current CAMS AQI fallback for stale AQICN station')
+        aqi_value=float(air['us_aqi'][matches[0]]);aqi_source='open_meteo_cams_stale_station_fallback'
+
     direction=np.deg2rad(c.get('wind_deg',np.nan))
     # pop is a provider forecast, never an observed training label.
-    row={'timestamp':t,'aqi':float(aq['aqi']),'temperature':c['temp'],'humidity':c['humidity'],'uv':meteo['uv_index'][ix],'wind_speed':c['wind_speed'],'wind_sin':np.sin(direction),'wind_cos':np.cos(direction),'precipitation':c.get('rain',{}).get('1h',0)+c.get('snow',{}).get('1h',0),'rain_probability':np.nan,'source':weather_source+'_aqicn','uv_source':'open_meteo_modelled','aqicn_timestamp':at.isoformat(),'aqi_source':'aqicn_station','timezone':'UTC','local_timezone':'Asia/Karachi','wind_unit':'m/s','precipitation_unit':'mm/h','temperature_unit':'degC','aqicn_timezone':aq['time'].get('tz','unknown')}
+    row={'timestamp':t,'weather_timestamp':pd.to_datetime(c['dt'],unit='s',utc=True).isoformat(),'timestamp_normalization':'UTC hour floor','aqi':aqi_value,'temperature':c['temp'],'humidity':c['humidity'],'uv':meteo['uv_index'][ix],'wind_speed':c['wind_speed'],'wind_sin':np.sin(direction),'wind_cos':np.cos(direction),'precipitation':c.get('rain',{}).get('1h',0)+c.get('snow',{}).get('1h',0),'rain_probability':np.nan,'source':weather_source+'_'+aqi_source,'uv_source':'open_meteo_modelled','aqicn_timestamp':at.isoformat(),'aqi_source':aqi_source,'aqicn_station_accepted':bool(station_fresh),'timezone':'UTC','local_timezone':'Asia/Karachi','wind_unit':'m/s','precipitation_unit':'mm/h','temperature_unit':'degC','aqicn_timezone':aq['time'].get('tz','unknown')}
     # UV is a labelled model estimate. Provider forecast probability is never used as observed truth.
     return pd.DataFrame([row]),{'weather':w,'air_quality':a}
 
