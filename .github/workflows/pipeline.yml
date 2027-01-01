@@ -24,7 +24,8 @@ jobs:
       LATITUDE: ${{ vars.LATITUDE || '24.8607' }}
       LONGITUDE: ${{ vars.LONGITUDE || '67.0011' }}
       AQICN_STATION: ${{ vars.AQICN_STATION || 'karachi' }}
-      HOPSWORKS_PROJECT: ${{ vars.HOPSWORKS_PROJECT }}
+      HOPSWORKS_HOST: eu.hopsable.com
+      HOPSWORKS_PROJECT: ${{ vars.HOPSWORKS_PROJECT || 'anam428' }}
       HOPSWORKS_API_KEY: ${{ secrets.HOPSWORKS_API_KEY }}
       OPENWEATHER_API_KEY: ${{ secrets.OPENWEATHER_API_KEY }}
       AQICN_TOKEN: ${{ secrets.AQICN_TOKEN }}

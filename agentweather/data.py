@@ -15,15 +15,16 @@ def get(url,params):
 
 def collect():
     lat=float(os.getenv('LATITUDE','24.8607')); lon=float(os.getenv('LONGITUDE','67.0011'))
-    w=get('https://api.openweathermap.org/data/3.0/onecall',{'lat':lat,'lon':lon,'appid':required('OPENWEATHER_API_KEY'),'units':'metric','exclude':'minutely,daily,alerts'})
+    w=get('https://api.openweathermap.org/data/2.5/weather',{'lat':lat,'lon':lon,'appid':required('OPENWEATHER_API_KEY'),'units':'metric'})
     a=get('https://api.waqi.info/feed/'+os.getenv('AQICN_STATION','karachi')+'/',{'token':required('AQICN_TOKEN')})
     if a.get('status')!='ok':raise RuntimeError('AQICN returned an unsuccessful station response')
-    c=w['current']; aq=a['data']; t=pd.to_datetime(c['dt'],unit='s',utc=True).floor('h')
+    c={'dt':w['dt'],'temp':w['main']['temp'],'humidity':w['main']['humidity'],'wind_speed':w['wind']['speed'],'wind_deg':w['wind'].get('deg',np.nan),'rain':w.get('rain',{}),'snow':w.get('snow',{})}; aq=a['data']; t=pd.to_datetime(c['dt'],unit='s',utc=True).floor('h')
     at=pd.to_datetime(aq['time'].get('iso') or aq['time']['s'],utc=True)
     if abs(t-at)>pd.Timedelta('2h'):raise ValueError('AQICN observation is too stale to align with weather')
     direction=np.deg2rad(c.get('wind_deg',np.nan))
     # pop is a provider forecast, never an observed training label.
     row={'timestamp':t,'aqi':float(aq['aqi']),'temperature':c['temp'],'humidity':c['humidity'],'uv':c.get('uvi',np.nan),'wind_speed':c['wind_speed'],'wind_sin':np.sin(direction),'wind_cos':np.cos(direction),'precipitation':c.get('rain',{}).get('1h',0)+c.get('snow',{}).get('1h',0),'rain_probability':np.nan,'source':'openweather_aqicn','aqicn_timestamp':at.isoformat()}
+    # Standard 2.5 omits UV. Keep it missing rather than inventing an observation.
     return pd.DataFrame([row]),{'weather':w,'air_quality':a}
 
 def features(raw):
@@ -54,3 +55,19 @@ def demo(days=60):
     df['timestamp']=pd.date_range(end=pd.Timestamp.now(tz='UTC').floor('h'),periods=n,freq='h')
     df['source']='synthetic_demo'
     return df
+
+
+def historical_weather(start,end):
+    """Free Open-Meteo reanalysis, with source attribution. AQI and UV remain missing."""
+    payload=get('https://archive-api.open-meteo.com/v1/archive',{
+        'latitude':float(os.getenv('LATITUDE','24.8607')),
+        'longitude':float(os.getenv('LONGITUDE','67.0011')),
+        'start_date':start,'end_date':end,'timezone':'UTC','wind_speed_unit':'ms',
+        'hourly':'temperature_2m,relative_humidity_2m,precipitation,wind_speed_10m,wind_direction_10m'})
+    h=payload['hourly'];radians=np.deg2rad(h['wind_direction_10m'])
+    return pd.DataFrame({'timestamp':pd.to_datetime(h['time'],utc=True),'temperature':h['temperature_2m'],
+        'humidity':h['relative_humidity_2m'],'precipitation':h['precipitation'],
+        'wind_speed':h['wind_speed_10m'],'wind_sin':np.sin(radians),'wind_cos':np.cos(radians),
+        'aqi':np.nan,'uv':np.nan,'rain_probability':np.nan,'source':'open_meteo_reanalysis',
+        'attribution':'Open-Meteo / underlying reanalysis providers',
+        'data_kind':'modelled_historical_weather_not_station_observations'})

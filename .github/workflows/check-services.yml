@@ -19,5 +19,6 @@ jobs:
           AQICN_TOKEN: ${{ secrets.AQICN_TOKEN }}
           HOPSWORKS_API_KEY: ${{ secrets.HOPSWORKS_API_KEY }}
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
-          HOPSWORKS_PROJECT: ${{ vars.HOPSWORKS_PROJECT }}
+          HOPSWORKS_HOST: eu.hopsable.com
+          HOPSWORKS_PROJECT: ${{ vars.HOPSWORKS_PROJECT || 'anam428' }}
         run: python scripts/check_services.py

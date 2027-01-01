@@ -44,3 +44,12 @@ def test_llm_failure_is_logged(tmp_path,monkeypatch):
     assert llm(store,'report','known prompt','fallback')=='fallback'
     assert store.read('calls').iloc[0].status=='fallback'
     assert len(store.read('failures'))==1
+
+def test_history_keeps_missing_targets_and_provenance(monkeypatch):
+    import agentweather.data as module
+    sample={'hourly':{'time':['2026-12-01T00:00'],'temperature_2m':[20],'relative_humidity_2m':[60],'precipitation':[0],'wind_speed_10m':[3],'wind_direction_10m':[90]}}
+    monkeypatch.setattr(module,'get',lambda *args:sample)
+    frame=module.historical_weather('2026-12-01','2026-12-01')
+    assert frame.aqi.isna().all() and frame.uv.isna().all()
+    assert frame.iloc[0].source=='open_meteo_reanalysis'
+    assert np.isclose(frame.iloc[0].wind_sin,1)

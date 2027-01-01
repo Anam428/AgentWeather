@@ -7,7 +7,7 @@ class Store:
         self.cloud=os.getenv('STORE','local')=='hopsworks'
         if self.cloud:
             import hopsworks
-            self.project=hopsworks.login(project=required('HOPSWORKS_PROJECT'),api_key_value=required('HOPSWORKS_API_KEY'))
+            self.project=hopsworks.login(host=os.getenv('HOPSWORKS_HOST','eu.hopsable.com'),project=os.getenv('HOPSWORKS_PROJECT','anam428'),api_key_value=required('HOPSWORKS_API_KEY'))
             self.fs=self.project.get_feature_store()
     def group(self,name):
         return self.fs.get_or_create_feature_group(name='aw_'+name,version=1,primary_key=['id'],description='AgentWeather '+name,online_enabled=False)

@@ -13,18 +13,17 @@ for name in ['OPENWEATHER_API_KEY','AQICN_TOKEN','HOPSWORKS_API_KEY','GROQ_API_K
     results[name]={'configured':bool(os.getenv(name))}
 weather={'lat':24.8607,'lon':67.0011,'appid':os.getenv('OPENWEATHER_API_KEY',''),'units':'metric'}
 check('openweather_standard_key','https://api.openweathermap.org/data/2.5/weather',weather,validate=lambda x:{'has_weather':bool(x.get('main'))})
-check('karachi_current_weather','https://api.openweathermap.org/data/3.0/onecall',weather,validate=lambda x:{'has_current':bool(x.get('current')),'has_uv':'uvi' in x.get('current',{})})
-history={**weather,'dt':int((datetime.datetime.now(datetime.timezone.utc)-datetime.timedelta(days=7)).timestamp())}
-check('karachi_weather_history_sample','https://api.openweathermap.org/data/3.0/onecall/timemachine',history,validate=lambda x:{'observations_returned':len(x.get('data',[]))})
+check('karachi_free_forecast','https://api.openweathermap.org/data/2.5/forecast',weather,validate=lambda x:{'forecast_records':len(x.get('list',[]))})
 check('karachi_aqicn','https://api.waqi.info/feed/karachi/',{'token':os.getenv('AQICN_TOKEN','')},validate=lambda x:{'ok':x.get('status')=='ok','has_aqi':isinstance(x.get('data'),dict) and 'aqi' in x['data']})
 check('groq_access','https://api.groq.com/openai/v1/models',headers={'Authorization':'Bearer '+os.getenv('GROQ_API_KEY','')})
-project=os.getenv('HOPSWORKS_PROJECT','')
+project=os.getenv('HOPSWORKS_PROJECT') or 'anam428'
 if not project:results['hopsworks']={'ok':False,'reason':'HOPSWORKS_PROJECT repository variable is missing. No project selected.'}
 else:
     try:
-        import hopsworks
-        p=hopsworks.login(project=project,api_key_value=os.environ['HOPSWORKS_API_KEY'])
-        fs=p.get_feature_store();registry=p.get_model_registry()
+        import hopsworks,contextlib,io
+        with contextlib.redirect_stdout(io.StringIO()),contextlib.redirect_stderr(io.StringIO()):
+            p=hopsworks.login(host=os.getenv('HOPSWORKS_HOST') or 'eu.hopsable.com',project=project,api_key_value=os.environ['HOPSWORKS_API_KEY'])
+            fs=p.get_feature_store();registry=p.get_model_registry()
         results['hopsworks']={'ok':fs is not None and registry is not None}
     except Exception as exc:results['hopsworks']={'ok':False,'error_type':type(exc).__name__}
 text=json.dumps(results,indent=2)
