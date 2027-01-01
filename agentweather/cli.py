@@ -2,7 +2,7 @@ import argparse,json,os
 import pandas as pd
 from .config import ROOT
 from .store import Store
-from .data import collect,features,demo
+from .data import collect,features,demo,historical_weather
 from .models import train
 
 def ingest(store,raw):
@@ -17,11 +17,15 @@ def ingest(store,raw):
     return frame
 
 def main():
-    parser=argparse.ArgumentParser();parser.add_argument('command',choices=['demo','ingest','backfill','train','agents','hourly']);parser.add_argument('--csv');parser.add_argument('--quick',action='store_true')
+    parser=argparse.ArgumentParser();parser.add_argument('command',choices=['demo','ingest','backfill','train','agents','hourly','history']);parser.add_argument('--csv');parser.add_argument('--quick',action='store_true');parser.add_argument('--start');parser.add_argument('--end')
     args=parser.parse_args()
     if args.command=='demo':
         if os.getenv('STORE','local')!='local':raise ValueError('Demo requires local store')
         os.environ['DEMO']='1'
+    if args.command=='history':
+        if not args.start or not args.end or not args.csv:parser.error('history requires --start, --end and --csv')
+        historical_weather(args.start,args.end).to_csv(args.csv,index=False)
+        return
     store=Store()
     if args.command=='demo':
         frame=ingest(store,demo());train(frame,store,args.quick)
@@ -36,7 +40,7 @@ def main():
         raw,payload=collect();store.log('raw',payload=json.dumps(payload));frame=ingest(store,raw)
     else:frame=features(store.read('observations'))
     if args.command=='train':train(frame,store,args.quick)
-    if args.command in ['agents','hourly']:
+    if args.command in ['agents','hourly','history']:
         from .agents import run
         result=run(store,frame)
         if result['retrain']:train(frame,store,args.quick)

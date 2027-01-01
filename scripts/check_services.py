@@ -25,7 +25,12 @@ else:
             p=hopsworks.login(host=os.getenv('HOPSWORKS_HOST') or 'eu.hopsable.com',project=project,api_key_value=os.environ['HOPSWORKS_API_KEY'])
             fs=p.get_feature_store();registry=p.get_model_registry()
         results['hopsworks']={'ok':fs is not None and registry is not None}
-    except Exception as exc:results['hopsworks']={'ok':False,'error_type':type(exc).__name__}
+    except Exception as exc:
+        # Redact known credentials before emitting a short diagnostic.
+        message=str(exc)
+        for key in ['OPENWEATHER_API_KEY','AQICN_TOKEN','HOPSWORKS_API_KEY','GROQ_API_KEY']:
+            if os.getenv(key):message=message.replace(os.environ[key],'[redacted]')
+        results['hopsworks']={'ok':False,'error_type':type(exc).__name__,'message':message[:500]}
 text=json.dumps(results,indent=2)
 print(text)
 with open(os.environ.get('GITHUB_STEP_SUMMARY','service-check.md'),'a') as f:f.write('## Live service checks\n\n```json\n'+text+'\n```\n')
