@@ -1,5 +1,5 @@
 """Real SDK probes. Public output contains versions, sanitized exceptions and counts only."""
-import os,json,inspect,tempfile,hashlib,contextlib,io,importlib.metadata,traceback
+import os,json,inspect,tempfile,hashlib,contextlib,io,importlib.metadata,traceback,signal
 from pathlib import Path
 import pandas as pd
 import hopsworks
@@ -7,6 +7,8 @@ import sys
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from agentweather.hopsworks_compat import install
 install()
+def operation_timeout(signum,frame):raise TimeoutError('SDK round-trip operation exceeded 240 seconds')
+signal.signal(signal.SIGALRM,operation_timeout)
 out={'dependency_versions':{name:importlib.metadata.version(name) for name in ['pyasn1','pyjks','cryptography']},'sdk_version':importlib.metadata.version('hopsworks'),'host':os.getenv('HOPSWORKS_HOST','eu-west.cloud.hopsworks.ai'),'port':443}
 def error(exc):
     text=''.join(traceback.format_exception(type(exc),exc,exc.__traceback__))
@@ -22,12 +24,16 @@ try:
         out['feature_store']={'ok':True,'name':fs.name}
         for group in ['observations','features','forecasts','logs']:
             try:
+                signal.alarm(240)
+                print(json.dumps({'stage':'roundtrip_started','group':group}),flush=True)
                 with contextlib.redirect_stdout(io.StringIO()),contextlib.redirect_stderr(io.StringIO()):
                     fg=fs.get_or_create_feature_group(name='aw_sdk_check_'+group,version=1,primary_key=['id'],online_enabled=False)
                     fg.insert(pd.DataFrame([{'id':'roundtrip','value':1.25}]),write_options={'wait_for_job':True})
-                    result=fg.read()
+                    result=fg.read(read_options={'arrow_flight_config':{'timeout':90}})
                 out[group]={'ok':bool(((result.id=='roundtrip') & (result.value==1.25)).any()),'read_rows':len(result)}
             except Exception as exc:out[group]={'ok':False,'exception':error(exc)}
+            finally:signal.alarm(0)
+            print(json.dumps({'stage':'roundtrip_completed','group':group,'ok':out[group]['ok']}),flush=True)
     except Exception as exc:
         out['feature_store']={'ok':False,'exception':error(exc)}
         try:
