@@ -23,7 +23,13 @@ else:
         import hopsworks,contextlib,io
         with contextlib.redirect_stdout(io.StringIO()),contextlib.redirect_stderr(io.StringIO()):
             p=hopsworks.login(host=os.getenv('HOPSWORKS_HOST') or 'eu.hopsable.com',port=443,project=project,api_key_value=os.environ['HOPSWORKS_API_KEY'])
-            fs=p.get_feature_store();registry=p.get_model_registry()
+            from hopsworks_common import client
+            payload=client.get_instance()._send_request('GET',['project',str(p.id),'featurestores'])
+            items=payload if isinstance(payload,list) else payload.get('items',payload.get('featurestores',[]))
+            names=[item['name'] for item in items if isinstance(item,dict) and 'name' in item]
+            results['featurestore_listing']={'project_id':p.id,'names':names,'response_type':type(payload).__name__}
+            if not names:raise RuntimeError('No accessible Feature Store names returned by project featurestores endpoint')
+            fs=p.get_feature_store(name=names[0]);registry=p.get_model_registry()
         results['hopsworks']={'ok':fs is not None and registry is not None}
     except Exception as exc:
         # Redact known credentials before emitting a short diagnostic.
