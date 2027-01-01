@@ -35,7 +35,7 @@ state=store.read('state')
 if state.empty:
     st.info('No forecast yet. Configure live services and run the pipeline, or run python -m agentweather.cli demo --quick for a labelled local demo.');st.stop()
 s=json.loads(state.iloc[-1].payload);p=s['forecast']
-tiles=[('Air quality',f"{p['aqi']:.0f}",'US AQI'),('Temperature',f"{p['temperature']:.1f}",'°C'),('Precipitation',f"{p['precipitation']:.1f}",f"mm/h · rain probability {p['rain_probability']:.0%}"),('Humidity',f"{p['humidity']:.0f}",'%'),('UV index',f"{p['uv']:.1f}",'UV index'),('Wind',f"{p['wind_speed']:.1f}",f"m/s · direction {p['wind_direction']:.0f}°")]
+tiles=[('Air quality',f"{p['aqi']:.0f}",'US AQI'),('Temperature',f"{p['temperature']:.1f}",'°C'),('Precipitation',f"{p['precipitation']:.1f}",f"mm over 1 h · rain probability {p['rain_probability']:.0%}"),('Humidity',f"{p['humidity']:.0f}",'%'),('UV index',f"{p['uv']:.1f}",'UV index'),('Wind',f"{p['wind_speed']:.1f}",f"m/s · direction {p['wind_direction']:.0f}°")]
 for start in [0,3]:
     for col,(label,value,unit) in zip(st.columns(3),tiles[start:start+3]):
         col.metric(label,value);col.caption(unit)

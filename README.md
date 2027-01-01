@@ -57,7 +57,7 @@ Data drift thresholds are calibrated on validation feature windows. Model drift 
 
 OpenWeather standard free 2.5 endpoints are used, with documented Open-Meteo fallback. Weather reanalysis and CAMS air-quality history are model estimates, not AQICN station observations. Historical data includes pm2_5, pm10, us_aqi and uv_index from the Air Quality API. Rain-probability verification uses observed/modelled rain occurrence rather than a provider's forecast probability. UV estimates and short-horizon modelled supplements retain explicit provenance.
 
-Timestamps are UTC, with Asia/Karachi display conversion. Wind is m/s, temperature °C and precipitation mm/h. Missing inputs are causally forward-filled for at most two hours and retain missingness flags. Targets are never imputed. Each model input predicts t+24; the newest 24 causal input rows produce the next 24 valid timestamps. This approach has older input origins for shorter effective leads. Horizon-specific models are a possible future improvement.
+Timestamps are UTC, with Asia/Karachi display conversion. Wind is m/s, temperature °C and precipitation mm per one-hour interval. Missing inputs are causally forward-filled for at most two hours and retain missingness flags. Targets are never imputed. Each model input predicts t+24; the newest 24 causal input rows produce the next 24 valid timestamps. This approach has older input origins for shorter effective leads. Horizon-specific models are a possible future improvement.
 
 ## Hosting
 
