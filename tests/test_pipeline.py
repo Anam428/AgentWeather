@@ -66,3 +66,12 @@ def test_current_weather_falls_back_without_onecall(monkeypatch):
     frame,_=module.collect()
     assert frame.iloc[0].aqi==80 and frame.iloc[0].uv==2
     assert frame.iloc[0].source.startswith('open_meteo_modelled_current_fallback')
+
+def test_air_quality_history_preserves_all_requested_fields(monkeypatch):
+    import agentweather.data as module
+    payload={'hourly':{'time':['2026-12-01T00:00'],'pm2_5':[20],'pm10':[40],'us_aqi':[70],'uv_index':[2]}}
+    monkeypatch.setattr(module,'get',lambda *args:payload)
+    frame=module.historical_air_quality('2026-12-01','2026-12-01')
+    assert frame.iloc[0].us_aqi==70 and frame.iloc[0].uv_index==2
+    assert frame.timestamp.dt.tz is not None
+    assert frame.iloc[0].aq_source=='open_meteo_cams_modelled_air_quality'
