@@ -10,94 +10,57 @@ pinned: false
 
 # AgentWeather
 
-Public dashboard URL supplied by the owner and reachable over HTTPS
+Public dashboard https://anam428-agentweather-dashboardapp-cn9hox.streamlit.app/
 
-https://anam428-agentweather-dashboardapp-cn9hox.streamlit.app/
+Hourly Karachi forecasts for AQI, temperature, precipitation and rain probability, humidity, UV, and wind speed/direction. Four LangGraph agents produce forecasts, fixed-rule alerts, weather reports and drift decisions. Source provenance distinguishes station readings from model estimates.
 
-The hosted dashboard is a historical replay. HTTP availability has been checked, while hosted interactive panels still need runtime verification.
+## Current verification
 
+See [REPORT.md](REPORT.md) for actual chronological validation/test results, baseline losses, drift experiments and limitations. Exact sanitized SDK output is stored under verification/sdk. A successful hourly artifact run has published 24 future points and refreshed the hosted dashboard. Hopsworks Serverless primary storage is configured with explicit artifact fallback while SDK round-trip verification is completed. Never interpret workflow execution success as proof that every service probe passed.
 
-Six weather and air-quality groups for Karachi, configurable through environment settings. Python pipelines train 24-hour-ahead regressors, execute four LangGraph agents and display forecasts, alerts, reports, drift and call failures in Streamlit.
+## Reproduce locally
 
-**Implementation and local synthetic demonstration are provided. Live API ingestion, Hopsworks compatibility, real-world model quality and public deployment require account setup and verification. No real validation scores or dashboard URL are claimed.**
-
-## Run locally
-
-Use Python 3.11 or 3.12.
+Use Python 3.11, install the CPU build of PyTorch if needed, then install requirements.txt. JKS parser versions are pinned for SDK compatibility. Keep secrets in a private .env file based on .env.example.
 
 ```bash
 python -m venv .venv
 source .venv/bin/activate
+pip install 'torch>=2.5,<3' --index-url https://download.pytorch.org/whl/cpu
 pip install -r requirements.txt
 cp .env.example .env
-python -m agentweather.cli demo --quick
-streamlit run app.py
-```
-
-Demo data is generated and clearly labelled. Keep it in a separate DATA_DIR from real observations. The demo trains Ridge, Random Forest, SARIMAX and a PyTorch LSTM. `--quick` reduces model size and training epochs for smoke testing. Demo scores are not submission evidence.
-
-## Live setup
-
-1. Create OpenWeather, AQICN, Hopsworks and optionally Groq accounts. Put secrets in `.env` locally, GitHub Actions Secrets and Streamlit Secrets. Never commit credentials.
-2. Set CITY, LATITUDE, LONGITUDE and AQICN_STATION to a matching city and station. Set STORE=hopsworks and HOPSWORKS_PROJECT. Use a clean DATA_DIR.
-3. Verify the OpenWeather key has access to One Call 3.0, used for observations including UV. This endpoint may require a separate subscription. An ordinary weather key does not establish entitlement. Check current provider pricing and usage limits before enabling schedules. This project does not activate subscriptions or billable services.
-4. Obtain genuine timestamped observations for backfill. OpenWeather history access depends on plan. AQICN's live feed must not be assumed to provide arbitrary historical data. This code imports historical CSV files and otherwise accumulates live observations hourly. It does not fabricate historical records from current readings or forecasts.
-5. Import the CSV with the command below, then train. All scalar fields must exist. Use UTC ISO timestamps. Encode wind direction using sin and cos of radians. Required fields are timestamp, aqi, temperature, precipitation, humidity, uv, wind_speed, wind_sin and wind_cos. Rain probability verification uses observed rain occurrence derived from precipitation.
-6. Add GitHub secrets OPENWEATHER_API_KEY, AQICN_TOKEN, HOPSWORKS_API_KEY and optionally GROQ_API_KEY. Add repository variables HOPSWORKS_PROJECT and city settings. Enable LIVE_ENABLED=true only after a successful manual run.
-7. Deploy app.py on Streamlit Community Cloud with matching Hopsworks credentials in its private secrets/environment. Add the actual public dashboard URL to this README after verification.
-
-```bash
-python -m agentweather.cli backfill --csv observations.csv
-python -m agentweather.cli train
-python -m agentweather.cli hourly
 python -m pytest -q
-```
-
-If the hosting provider exposes Streamlit Secrets rather than environment variables, app.py maps those secrets into its process environment before loading configuration.
-
-## Forecast semantics
-
-Six groups have multiple outputs. AQI, temperature, precipitation amount, rain probability, humidity, UV, wind speed and wind direction are displayed. Direction is modelled through sine and cosine, giving nine training outputs. Predictions are bounded physically. A model input at t predicts the observation at t+24h. Inference uses the newest 24 hourly input rows to generate a 24-point trajectory for the next 24 hours. Each ledger entry records the actual issuance, historical input origin and forecast validity time. Shorter effective lead times use earlier input rows under the same 24-hour target model, as specified by the newest-24-hours inference requirement. Horizon-specific models are a possible improvement.
-
-Hourly observations are time aligned, duplicates use the newest source record and gaps use causal forward fill for at most two hours. Missingness flags preserve provenance. Targets use original observations and never imputed values. Newest 24 hours have no training label. Temporal features include hour, weekday, month, 24-hour lags, rolling means and changes.
-
-Training uses chronological 80/20 validation with a 24-hour label purge before validation. The baseline for the target at t+24 is the observed value at t. Each output receives RMSE, MAE and R². Model selection uses the mean RMSE relative to the baseline to avoid mixing units. Circular sine/cosine scores are provided for wind. A direct angular error metric is future work.
-
-SARIMAX uses causal exogenous inputs and order (0,0,0). LSTM uses a single timestep containing engineered temporal features. It is a small initial architecture, not a validated long-sequence architecture. Models are retained from the training subset to preserve validation independence. Promotion requires a lower score than the existing champion on the same validation window. Production models are saved in Hopsworks Model Registry.
-
-## Agents and persistence
-
-One LangGraph contains Forecast, Alert, Weather Report and Drift nodes. The latest state is persisted in the state Feature Group and loaded before every run. Each node logs decisions. Forecasts are keyed by issue time and metric. Fixed hazard rules run before optional LLM wording. Reports run daily or after alerts change. Groq failure produces deterministic fallback text and a failure log. Calls log prompt, response, latency and status.
-
-Data drift uses live 24-hour feature means versus training means, scaled by training standard deviation, threshold 3. Model drift requires at least 12 matched forecast outcomes and compares recent RMSE to validation RMSE, threshold 2. Events are logged and trigger extra training in the same hourly pipeline. Team notification is the dashboard Agent Activity panel and GitHub workflow summary. External email/Slack notifications are not configured.
-
-GitHub Actions performs hourly ingestion and forecasting and checks daily training at 02 UTC. Scheduled jobs may be delayed by GitHub. A new model must be trained manually before the first forecast run. All production observations, features, agent state and logs use Hopsworks. Local JSON storage exists for development.
-
-## Remaining verification
-
-- Provider access, API plan, station quality, API licensing and historical observation availability.
-- Hopsworks Feature Group schema creation and SDK compatibility on the user's project.
-- Production champion promotion loads the registered model across ephemeral runners and requires live verification.
-- Real data training, agent alert review and drift calibration.
-- Public dashboard deployment and its URL.
-- The 24-point trajectory follows the newest-24-input-rows approach. Compare it with horizon-specific models when sufficient real data exists.
-
-See [the report](docs/report.md) and [verification status](docs/status.md). This repository is original work created with AI assistance. Review the code, understand its limitations and disclose assistance according to course rules.
-
-## Free-endpoint update
-
-The live collector now uses OpenWeather standard 2.5 current weather, with a labelled Open-Meteo modelled-weather fallback when the key is unavailable. Open-Meteo supplies modelled hourly UV. AQICN remains the live AQI source. No paid One Call endpoints are called by ingestion or diagnostics. OpenWeather's free 2.5 forecast endpoint is checked separately and its forecasts are never treated as observed training labels.
-
-Hopsworks defaults are project anam428 and host eu.hopsable.com, overridable through HOPSWORKS_PROJECT and HOPSWORKS_HOST. Earlier One Call setup instructions above are superseded by this update.
-
-```bash
 python -m agentweather.cli history --start 2026-10-01 --end 2026-12-29 --csv history.csv
+python -m agentweather.cli backfill --csv history.csv
+python -m agentweather.cli train
+streamlit run dashboard/app.py
 ```
 
-The historical downloader joins weather reanalysis with the Open-Meteo Air Quality API on UTC timestamps. The Karachi download returned 2,160 hourly records, including pm2_5, pm10, us_aqi and uv_index from the air-quality endpoint. The archive weather endpoint returned null UV values, so UV is sourced explicitly from air quality. AQI and UV history are CAMS model estimates, not AQICN station observations. Provenance is retained and no missing historical values are invented. Validation on these histories measures agreement with modelled source data and does not establish accuracy against local station observations.
+The bundled public snapshot is selected when DATA_DIR is unset in the dashboard. For a local pipeline run, set DATA_DIR=runtime/local explicitly. Training includes 24-hour temporal sequences, purged chronological train/validation/test splits, a seasonal naive baseline, Ridge, Random Forest, two SARIMAX configurations and a PyTorch LSTM. Validation chooses models and promotion. Test outcomes are reported after selection and do not choose hyperparameters.
 
-## Ready-to-deploy historical dashboard
+## Live operation
 
-The active display store is the committed CSV/JSON artifact snapshot in snapshots/karachi. It includes actual historical-model validation, a 24-point historical replay, activity logs, fallback call logs, EDA and a saved AQI SHAP explanation. It requires no secrets. Deploy dashboard/app.py using the [exact hosting steps](docs/deployment.md). The bundled data is modelled history and is clearly labelled, with no claim of live forecasts. The owner supplied the public Streamlit URL above. Its HTTP page responds successfully.
+GitHub Secrets are OPENWEATHER_API_KEY, AQICN_TOKEN, HOPSWORKS_API_KEY and GROQ_API_KEY. The primary Hopsworks project is agentweather_anam428 on eu-west.cloud.hopsworks.ai port 443. Override HOPSWORKS_HOST, HOPSWORKS_PROJECT and optionally HOPSWORKS_FEATURE_STORE through configuration.
 
-The Hopsworks project Feature Stores endpoint returned an empty list for project 19653. STORE=auto provides an explicit, visible fallback and STORE=hopsworks remains strict. Missing managed storage means the original course Hopsworks requirement remains outstanding.
+The Hourly live artifact pipeline runs hourly and on manual dispatch. It restores the previous successful runner state, downloads recent modelled context, attempts current OpenWeather/AQICN ingestion, rejects stale station observations, forecasts 24 future points, trains daily or on drift, and publishes public JSON back to the repository. Streamlit redeploys from those commits. Trusted model/runtime artifacts persist across runner lifetimes. Registry artifacts are used when Hopsworks is available.
+
+STORE=hopsworks is strict. STORE=auto prefers managed storage and visibly records failures before retaining the artifact mirror. STORE=local uses artifacts explicitly. Public dashboard hosting never receives secret values through repository files. Hopsworks writes are bulked in stable id/payload_json envelopes so evolving feature columns do not break group schemas. The dashboard reads the public mirror and shows source timestamps and a stale-data warning.
+
+The Historical artifact pipeline remains available for replay builds. It trains on 90 days of modelled history and uploads artifacts independently. It does not replace the live default automatically.
+
+## Agents and monitoring
+
+Forecast, Alert, Weather Report and Drift nodes share persisted state. The Ledger records input origin, issue and valid times. Alerts cover all six metric groups and three audiences. Reports run daily or after a new hazard category. LLM calls log prompt, response, latency and status, with deterministic fallback and failure records.
+
+Data drift thresholds are calibrated on validation feature windows. Model drift compares at least 12 matured outcomes with validation error. Drift triggers extra training and a GitHub Issue/workflow-summary notification. Controlled experiment results and their limits are documented in REPORT.md. Operational precision/recall and long-term false alarms still require labelled observations and elapsed live operation.
+
+## Sources and interpretation
+
+OpenWeather standard free 2.5 endpoints are used, with documented Open-Meteo fallback. Weather reanalysis and CAMS air-quality history are model estimates, not AQICN station observations. Historical data includes pm2_5, pm10, us_aqi and uv_index from the Air Quality API. Rain-probability verification uses observed/modelled rain occurrence rather than a provider's forecast probability. UV estimates and short-horizon modelled supplements retain explicit provenance.
+
+Timestamps are UTC, with Asia/Karachi display conversion. Wind is m/s, temperature °C and precipitation mm/h. Missing inputs are causally forward-filled for at most two hours and retain missingness flags. Targets are never imputed. Each model input predicts t+24; the newest 24 causal input rows produce the next 24 valid timestamps. This approach has older input origins for shorter effective leads. Horizon-specific models are a possible future improvement.
+
+## Hosting
+
+Deploy dashboard/app.py on Streamlit Community Cloud using Python 3.11. The lightweight dashboard/requirements.txt avoids training dependencies on the display host. No secrets are required for the public mirror. [Hosting instructions](docs/deployment.md) and Docker configuration are included.
+
+AI assistance was used to implement this project. Review the code and report limitations according to course rules. A public dashboard, passing tests and modelled-data results do not by themselves establish complete original-rubric compliance.
