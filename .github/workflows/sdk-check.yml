@@ -36,7 +36,7 @@ jobs:
         with:
           python-version: '3.11'
       - run: pip install 'torch>=2.5,<3' --index-url https://download.pytorch.org/whl/cpu
-      - run: pip install 'hopsworks>=4,<5' pyarrow statsmodels scikit-learn joblib
+      - run: pip install 'hopsworks>=4,<5' pyarrow statsmodels scikit-learn joblib python-dotenv
       - run: python scripts/verify_registry_download.py
         env:
           HOPSWORKS_API_KEY: ${{ secrets.HOPSWORKS_API_KEY }}
