@@ -1,3 +1,13 @@
+---
+title: AgentWeather
+emoji: 🌤️
+colorFrom: blue
+colorTo: indigo
+sdk: docker
+app_port: 7860
+pinned: false
+---
+
 # AgentWeather
 
 Six weather and air-quality groups for Karachi, configurable through environment settings. Python pipelines train 24-hour-ahead regressors, execute four LangGraph agents and display forecasts, alerts, reports, drift and call failures in Streamlit.

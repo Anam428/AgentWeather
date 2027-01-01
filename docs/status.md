@@ -15,3 +15,9 @@ GitHub repository creation through the integration was unavailable. The user cre
 Updated Hopsworks credentials successfully resolved project anam428 on eu.hopsable.com port 443. The visible project list includes anam428. Feature Store access then returned HTTP 404, backend error 270008, for anam428_featurestore. Production ingestion and registry verification remain blocked by that missing Feature Store.
 
 The Open-Meteo Air Quality API returned 2,160 non-null hourly values for each of pm2_5, pm10, us_aqi and uv_index for 2026-10-01 through 2026-12-29. These CAMS model estimates were aligned with weather reanalysis and used for a successful local training run of all four model families. This is validation against modelled historical data, not station observations. Nine automated tests pass. Public dashboard deployment remains pending.
+
+## Artifact hosting mode
+
+Project 19653's featurestores endpoint returned an empty list. The dashboard therefore defaults to a committed historical artifact snapshot. STORE=auto gives a visible fallback and STORE=hopsworks remains strict. A separate daily historical artifact workflow retrains and uploads reviewable artifacts. The original live Hopsworks workflow stays disabled until managed storage is available.
+
+The artifact dashboard passed Streamlit AppTest with no application exceptions and an explicit historical replay warning. Ten automated tests pass. Streamlit deployment entry point is dashboard/app.py. A prefilled deployment URL and exact account-side steps are in docs/deployment.md. No public hosting URL is claimed before the hosting account completes deployment.

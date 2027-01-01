@@ -19,8 +19,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 60
     env:
-      STORE: local
-      DATA_DIR: runtime/artifacts
+      STORE: hopsworks
       CITY: ${{ vars.CITY || 'Karachi' }}
       LATITUDE: ${{ vars.LATITUDE || '24.8607' }}
       LONGITUDE: ${{ vars.LONGITUDE || '67.0011' }}
