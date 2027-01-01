@@ -235,3 +235,9 @@ def test_training_rejects_worse_models_without_replacing_artifact(tmp_path,monke
     assert not evaluation['promotion']['promoted']
     assert evaluation['promotion']['champion_score']==0
     assert hashlib.sha256(path.read_bytes()).hexdigest()==before
+
+def test_model_drift_delay_and_known_null_are_measured():
+    from agentweather.drift import error_drift_experiment
+    result=error_drift_experiment(features(demo(20)))
+    assert result['model_injected_3x_detection_delay_matured_outcomes']==12
+    assert not result['controlled_model_null_alarm']

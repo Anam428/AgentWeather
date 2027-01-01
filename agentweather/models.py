@@ -102,8 +102,8 @@ def train(frame,store,quick=False):
             raise ValueError('Champion training overlaps current validation. Advance evaluation window before promotion.')
     promote=should_promote(candidate,champion_score)
     evaluation={'selected_model':best,'validation':validation,'test':test,'split':{'training_rows':len(tr),'validation_rows':len(va),'test_rows':len(te),'training_end':str(tr.timestamp.max()),'validation_start':str(va.timestamp.min()),'validation_end':str(va.timestamp.max()),'test_start':str(te.timestamp.min()),'test_end':str(te.timestamp.max())},'promotion':{**comparison,'candidate_score':candidate,'champion_score':champion_score,'promoted':promote},'lstm_sequence_hours':24}
-    from .drift import calibration
-    evaluation['drift_calibration']=calibration(tr,va,te)
+    from .drift import calibration,error_drift_experiment
+    evaluation['drift_calibration']={**calibration(tr,va,te),**error_drift_experiment(te)}
     payload={'model':models[best],'name':best,'columns':cols,'metrics':validation[best],'reference':tr[cols].tail(500),'trained_through':str(tr.timestamp.max()),'validation_start':str(va.timestamp.min()),'report':validation,'synthetic':os.getenv('DEMO')=='1','evaluation':evaluation}
     if promote:
         joblib.dump(payload,path)

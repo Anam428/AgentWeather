@@ -84,19 +84,8 @@ def run(store,frame,replay=False):
     def drift(s):
         events=[];reference=artifact['reference'];live=frame.tail(24)
         error_ratios={}
-        if not ledger.empty:
-            actual=frame.set_index(pd.to_datetime(frame.timestamp,utc=True))
-            for c in TARGETS:
-                rows=ledger[ledger.metric==c].copy();rows['valid_at']=pd.to_datetime(rows.valid_at,utc=True)
-                rows=rows[rows.valid_at<=issue].sort_values('issued_at').drop_duplicates('valid_at',keep='last').tail(48)
-                errors=[]
-                for _,r in rows.iterrows():
-                    if r.valid_at in actual.index:
-                        obs=actual.loc[r.valid_at,c]
-                        if np.isfinite(obs) and not actual.loc[r.valid_at,c+'_missing']:errors.append((float(r.forecast)-float(obs))**2)
-                if len(errors)>=12:
-                    score=float(np.sqrt(np.mean(errors)))/max(artifact['metrics'][c]['rmse'],.001)
-                    error_ratios[c]=score
+        from .drift import model_error_ratios
+        error_ratios=model_error_ratios(ledger,frame,artifact['metrics'],issue)
         from .drift import detect
         thresholds=artifact.get('evaluation',{}).get('drift_calibration',{})
         events=detect(reference,live,error_ratios,thresholds.get('data_threshold',3.0),thresholds.get('model_threshold',2.0))

@@ -24,3 +24,34 @@ def calibration(reference,validation,test):
         if max(data_scores(reference,live).values())>threshold:delay=hour;break
     test_scores=maxima(test)
     return {'data_threshold':threshold,'model_threshold':2.0,'controlled_null_windows':len(null),'controlled_null_alarm_rate':float(np.mean(np.array(null)>threshold)) if null else None,'injected_8sigma_data_detection_delay_hours':delay,'test_historical_alert_rate':float((test_scores>threshold).mean()),'error_ratio_null_alarm':any(e['drift_type']=='model' for e in detect(reference,reference,{'aqi':1.0},threshold,2.0)),'error_ratio_3x_detected':any(e['drift_type']=='model' for e in detect(reference,reference,{'aqi':3.0},threshold,2.0)),'model_detection_minimum_outcomes':12}
+
+
+def model_error_ratios(ledger,frame,metrics,issue,minimum=12,window=48):
+    if ledger.empty:return {}
+    actual=frame.set_index(pd.to_datetime(frame.timestamp,utc=True));ratios={}
+    for metric in TARGETS:
+        if metric not in metrics:continue
+        rows=ledger[ledger.metric==metric].copy();rows['valid_at']=pd.to_datetime(rows.valid_at,utc=True)
+        rows=rows[rows.valid_at<=issue].sort_values('issued_at').drop_duplicates('valid_at',keep='last').tail(window)
+        squared=[]
+        for _,row in rows.iterrows():
+            if row.valid_at not in actual.index:continue
+            observation=actual.loc[row.valid_at,metric]
+            missing=actual.loc[row.valid_at,metric+'_missing'] if metric+'_missing' in actual else False
+            if np.isfinite(observation) and not missing:squared.append((float(row.forecast)-float(observation))**2)
+        if len(squared)>=minimum:ratios[metric]=float(np.sqrt(np.mean(squared)))/max(metrics[metric]['rmse'],.001)
+    return ratios
+
+
+def error_drift_experiment(frame):
+    selected=frame.tail(12);rows=[]
+    for _,row in selected.iterrows():
+        time=pd.to_datetime(row.timestamp,utc=True)
+        rows.append({'metric':'aqi','forecast':float(row.aqi)+3,'valid_at':time,'issued_at':time-pd.Timedelta('24h')})
+    ledger=pd.DataFrame(rows);delay=None
+    for count in range(1,13):
+        if model_error_ratios(ledger.head(count),frame,{'aqi':{'rmse':1.0}},pd.to_datetime(frame.timestamp.iloc[-1],utc=True)):
+            delay=count;break
+    null=ledger.copy();null['forecast']-=2
+    ratios=model_error_ratios(null,frame,{'aqi':{'rmse':1.0}},pd.to_datetime(frame.timestamp.iloc[-1],utc=True))
+    return {'model_injected_3x_detection_delay_matured_outcomes':delay,'controlled_model_null_alarm':any(v>2 for v in ratios.values())}
