@@ -22,4 +22,5 @@ dest=Path(os.getenv('SNAPSHOT_DIR','snapshots/karachi'));dest.mkdir(parents=True
 for name in ['observations','ledger','state','activity','calls','failures','training','drift','metrics','explanation','evaluation','pipeline_result','notifications']:
     path=ROOT/(name+'.json')
     if path.exists():shutil.copy2(path,dest/path.name)
-(dest/'snapshot.json').write_text(json.dumps({'mode':'live' if live_mode else 'historical_replay','last_observation':str(frame.timestamp.max()),'source':'Open-Meteo / CAMS and weather reanalysis','model':model['name']},indent=2))
+pipeline=json.loads((ROOT/'pipeline_result.json').read_text()) if (ROOT/'pipeline_result.json').exists() else {}
+(dest/'snapshot.json').write_text(json.dumps({'mode':'live' if live_mode else 'historical_replay','last_observation':str(frame.timestamp.max()),'source':'OpenWeather / AQICN when fresh / labelled Open-Meteo-CAMS supplements' if live_mode else 'Open-Meteo / CAMS and weather reanalysis','primary_store':pipeline.get('primary_store','artifact'),'model_registry':pipeline.get('model_registry','artifact'),'model':model['name']},indent=2))

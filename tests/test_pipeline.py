@@ -213,3 +213,25 @@ def test_stale_station_never_becomes_current_aqi(monkeypatch):
     assert frame.iloc[0].aqi==88 and frame.iloc[0].temperature==26
     assert not frame.iloc[0].aqicn_station_accepted
     assert frame.iloc[0].aqi_source=='open_meteo_cams_stale_station_fallback'
+
+def test_training_rejects_worse_models_without_replacing_artifact(tmp_path,monkeypatch):
+    import agentweather.models as models
+    import agentweather.store as storage
+    from sklearn.dummy import DummyRegressor
+    import joblib,hashlib,json
+    monkeypatch.setattr(models,'ROOT',tmp_path);monkeypatch.setattr(storage,'ROOT',tmp_path);monkeypatch.setenv('STORE','local')
+    raw=demo(30)
+    constants=np.array([80,25,0,0,60,2,3,0,1],dtype=float)
+    for i,c in enumerate(TARGETS):raw[c]=constants[i]
+    frame=features(raw);cols=[c for c in frame if c!='timestamp' and not c.startswith('y_')]
+    tr,va,te=models.chronological_split(frame,cols)
+    good=DummyRegressor(strategy='constant',constant=constants).fit(tr[cols],tr[['y_'+c for c in TARGETS]])
+    path=tmp_path/'champion.joblib';joblib.dump({'model':good,'columns':cols,'name':'verified_champion','trained_through':str(tr.timestamp.max())},path)
+    before=hashlib.sha256(path.read_bytes()).hexdigest()
+    def bad(*args,**kwargs):return DummyRegressor(strategy='constant',constant=constants+5)
+    for name in ['Ridge','RandomForestRegressor','Statistical','LSTMRegressor']:monkeypatch.setattr(models,name,bad)
+    models.train(frame,storage.Store(),quick=True)
+    evaluation=json.loads((tmp_path/'evaluation.json').read_text())
+    assert not evaluation['promotion']['promoted']
+    assert evaluation['promotion']['champion_score']==0
+    assert hashlib.sha256(path.read_bytes()).hexdigest()==before

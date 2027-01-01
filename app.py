@@ -22,6 +22,7 @@ store=Store()
 st.caption(store.status)
 if (ROOT/'snapshot.json').exists():
     metadata=json.loads((ROOT/'snapshot.json').read_text())
+    st.caption('Pipeline primary storage '+metadata.get('primary_store','artifact')+' · Dashboard reads the published artifact mirror')
     
     if metadata['mode']=='live':
         st.info('LIVE PIPELINE · Forecasts use the latest available inputs. Station and modelled source tags are shown in Explore data.')
