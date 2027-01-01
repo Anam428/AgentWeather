@@ -22,7 +22,7 @@ else:
     try:
         import hopsworks,contextlib,io
         with contextlib.redirect_stdout(io.StringIO()),contextlib.redirect_stderr(io.StringIO()):
-            p=hopsworks.login(host=os.getenv('HOPSWORKS_HOST') or 'eu.hopsable.com',project=project,api_key_value=os.environ['HOPSWORKS_API_KEY'])
+            p=hopsworks.login(host=os.getenv('HOPSWORKS_HOST') or 'eu.hopsable.com',port=443,project=project,api_key_value=os.environ['HOPSWORKS_API_KEY'])
             fs=p.get_feature_store();registry=p.get_model_registry()
         results['hopsworks']={'ok':fs is not None and registry is not None}
     except Exception as exc:
@@ -30,7 +30,18 @@ else:
         message=str(exc)
         for key in ['OPENWEATHER_API_KEY','AQICN_TOKEN','HOPSWORKS_API_KEY','GROQ_API_KEY']:
             if os.getenv(key):message=message.replace(os.environ[key],'[redacted]')
-        results['hopsworks']={'ok':False,'error_type':type(exc).__name__,'message':message[:500]}
+        results['hopsworks']={'ok':False,'error_type':type(exc).__name__,'message':message}
+        try:
+            with contextlib.redirect_stdout(io.StringIO()),contextlib.redirect_stderr(io.StringIO()):
+                from hopsworks_common.core.project_api import ProjectApi
+                teams=ProjectApi()._get_project_teams()
+            results['hopsworks']['visible_project_names']=[entry['project']['name'] for entry in teams]
+        except Exception as listing_exc:
+            message=str(listing_exc)
+            for key in ['OPENWEATHER_API_KEY','AQICN_TOKEN','HOPSWORKS_API_KEY','GROQ_API_KEY']:
+                if os.getenv(key):message=message.replace(os.environ[key],'[redacted]')
+            results['hopsworks']['project_listing_exception']={'type':type(listing_exc).__name__,'message':message}
+
 text=json.dumps(results,indent=2)
 print(text)
 with open(os.environ.get('GITHUB_STEP_SUMMARY','service-check.md'),'a') as f:f.write('## Live service checks\n\n```json\n'+text+'\n```\n')

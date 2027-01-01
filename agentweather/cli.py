@@ -2,7 +2,7 @@ import argparse,json,os
 import pandas as pd
 from .config import ROOT
 from .store import Store
-from .data import collect,features,demo,historical_weather
+from .data import collect,features,demo,historical_weather,historical_combined
 from .models import train
 
 def ingest(store,raw):
@@ -24,7 +24,7 @@ def main():
         os.environ['DEMO']='1'
     if args.command=='history':
         if not args.start or not args.end or not args.csv:parser.error('history requires --start, --end and --csv')
-        historical_weather(args.start,args.end).to_csv(args.csv,index=False)
+        historical_combined(args.start,args.end).to_csv(args.csv,index=False)
         return
     store=Store()
     if args.command=='demo':

@@ -80,3 +80,25 @@ def historical_weather(start,end):
         'aqi':np.nan,'uv':h['uv_index'],'rain_probability':np.nan,'source':'open_meteo_reanalysis',
         'attribution':'Open-Meteo / underlying reanalysis providers',
         'data_kind':'modelled_historical_weather_not_station_observations'})
+
+
+def historical_air_quality(start,end):
+    """CAMS model estimates, distinct from the AQICN station feed."""
+    payload=get('https://air-quality-api.open-meteo.com/v1/air-quality',{
+        'latitude':float(os.getenv('LATITUDE','24.8607')),
+        'longitude':float(os.getenv('LONGITUDE','67.0011')),
+        'start_date':start,'end_date':end,'timezone':'UTC',
+        'hourly':'pm2_5,pm10,us_aqi,uv_index'})
+    frame=pd.DataFrame(payload['hourly']).rename(columns={'time':'timestamp'})
+    frame['timestamp']=pd.to_datetime(frame.timestamp,utc=True)
+    frame['aq_source']='open_meteo_cams_modelled_air_quality'
+    frame['aq_attribution']='Open-Meteo / CAMS'
+    return frame
+
+
+def historical_combined(start,end):
+    weather=historical_weather(start,end)
+    air=historical_air_quality(start,end)
+    merged=weather.drop(columns=['aqi','uv']).merge(air,on='timestamp',how='left',validate='one_to_one')
+    merged['aqi']=merged['us_aqi'];merged['uv']=merged['uv_index']
+    return merged
