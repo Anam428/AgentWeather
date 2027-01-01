@@ -1,0 +1,64 @@
+name: Hourly live artifact pipeline
+on:
+  schedule:
+    - cron: '23 * * * *'
+  workflow_dispatch:
+permissions:
+  contents: write
+  actions: read
+  issues: write
+concurrency:
+  group: agentweather-live
+  cancel-in-progress: false
+jobs:
+  live:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      STORE: local
+      DATA_DIR: runtime/live
+      SNAPSHOT_DIR: snapshots/karachi
+      MPLCONFIGDIR: runtime/mpl
+      OMP_NUM_THREADS: '2'
+      OPENBLAS_NUM_THREADS: '2'
+      OPENWEATHER_API_KEY: ${{ secrets.OPENWEATHER_API_KEY }}
+      AQICN_TOKEN: ${{ secrets.AQICN_TOKEN }}
+      GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install 'torch>=2.5,<3' --index-url https://download.pytorch.org/whl/cpu
+      - run: pip install 'numpy<3' 'pandas<3' scikit-learn statsmodels shap langgraph requests python-dotenv joblib
+      - name: Restore last successful runner state
+        run: |
+          mkdir -p runtime/live
+          previous=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow live.yml --status success --limit 1 --json databaseId --jq '.[0].databaseId // empty')
+          if [ -n "$previous" ]; then gh run download "$previous" --repo "$GITHUB_REPOSITORY" --name agentweather-live-state --dir runtime/live; fi
+      - run: python scripts/live_pipeline.py
+      - run: python scripts/build_snapshot.py
+        env:
+          SNAPSHOT_MODE: live
+      - name: Publish refreshed public dashboard data
+        run: |
+          git config user.name github-actions[bot]
+          git config user.email 41898282+github-actions[bot]@users.noreply.github.com
+          git add -- snapshots/karachi
+          if ! git diff --cached --quiet; then
+            git commit -m "Refresh live Karachi dashboard artifacts"
+            git pull --rebase origin main
+            git push origin main
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: agentweather-live-state
+          path: runtime/live/
+          retention-days: 30
+      - uses: actions/upload-artifact@v4
+        with:
+          name: live-verification
+          path: runtime/live/pipeline_result.json

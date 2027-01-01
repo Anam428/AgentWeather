@@ -1,0 +1,33 @@
+{
+  "sdk_version": "4.8.8",
+  "host": "eu.hopsable.com",
+  "port": 443,
+  "login": {
+    "ok": true,
+    "project_id": 19653,
+    "project_name": "anam428"
+  },
+  "feature_store": {
+    "ok": false,
+    "exception": {
+      "type": "RestAPIError",
+      "message": "Metadata operation error: (url: https://eu.hopsable.com/hopsworks-api/api/project/19653/featurestores/anam428_featurestore). Server response: \nHTTP code: 404, HTTP reason: Not Found, body: b'{\"errorCode\":270008,\"usrMsg\":\"featurestoreName: anam428_featurestore , project: anam428\",\"errorMsg\":\"Featurestore wasn\\'t found.\"}', error code: 270008, error msg: Featurestore wasn't found., user msg: featurestoreName: anam428_featurestore , project: anam428"
+    }
+  },
+  "feature_store_api_methods": {
+    "get": "(self, identifier: 'int | str') -> 'hsfs.feature_store.FeatureStore'"
+  },
+  "project_attributes": [
+    "create_featurestore_alert",
+    "get_feature_store",
+    "id",
+    "name"
+  ],
+  "registry": {
+    "ok": false,
+    "exception": {
+      "type": "RestAPIError",
+      "message": "Metadata operation error: (url: https://eu.hopsable.com/hopsworks-api/api/project/19653/dataset/%2FProjects%2Fanam428%2FModels%2Fagentweather_sdk_probe). Server response: \nHTTP code: 400, HTTP reason: Bad Request, body: b'{\"errorCode\":110011,\"usrMsg\":\"path: /Projects/anam428/Models\",\"errorMsg\":\"DataSet not found.\"}', error code: 110011, error msg: DataSet not found., user msg: path: /Projects/anam428/Models"
+    }
+  }
+}

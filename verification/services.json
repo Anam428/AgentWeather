@@ -1,0 +1,46 @@
+{
+  "OPENWEATHER_API_KEY": {
+    "configured": true
+  },
+  "AQICN_TOKEN": {
+    "configured": true
+  },
+  "HOPSWORKS_API_KEY": {
+    "configured": true
+  },
+  "GROQ_API_KEY": {
+    "configured": true
+  },
+  "openweather_standard_key": {
+    "http_status": 200,
+    "ok": true,
+    "has_weather": true
+  },
+  "karachi_free_forecast": {
+    "http_status": 200,
+    "ok": true,
+    "forecast_records": 40
+  },
+  "karachi_aqicn": {
+    "http_status": 200,
+    "ok": true,
+    "has_aqi": true
+  },
+  "groq_access": {
+    "http_status": 200,
+    "ok": true
+  },
+  "featurestore_listing": {
+    "project_id": 19653,
+    "names": [],
+    "response_type": "list"
+  },
+  "hopsworks": {
+    "ok": false,
+    "error_type": "RuntimeError",
+    "message": "No accessible Feature Store names returned by project featurestores endpoint",
+    "visible_project_names": [
+      "anam428"
+    ]
+  }
+}

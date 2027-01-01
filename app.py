@@ -22,15 +22,22 @@ store=Store()
 st.caption(store.status)
 if (ROOT/'snapshot.json').exists():
     metadata=json.loads((ROOT/'snapshot.json').read_text())
-    st.warning('HISTORICAL REPLAY · Modelled Karachi data. Not a current live forecast.')
-    st.caption('Snapshot valid through '+metadata['last_observation']+' · Open-Meteo / CAMS and weather reanalysis')
+    
+    if metadata['mode']=='live':
+        st.info('LIVE PIPELINE · Forecasts use station readings and labelled model estimates. Check the latest observation time below.')
+    else:st.warning('HISTORICAL REPLAY · Modelled Karachi data. Not a current live forecast.')
+    st.caption('Latest input '+metadata['last_observation']+' UTC · Karachi time '+str(pd.to_datetime(metadata['last_observation'],utc=True).tz_convert('Asia/Karachi'))+' · Source provenance is available below.')
+    age=pd.Timestamp.now(tz='UTC')-pd.to_datetime(metadata['last_observation'],utc=True)
+    if metadata['mode']=='live' and age>pd.Timedelta('3h'):st.warning('STALE DATA · Latest successful live input is more than three hours old.')
 if (ROOT/'DEMO').exists():st.warning('SYNTHETIC DEMO · Generated data and demo model results. These are not real weather forecasts.')
 state=store.read('state')
 if state.empty:
     st.info('No forecast yet. Configure live services and run the pipeline, or run python -m agentweather.cli demo --quick for a labelled local demo.');st.stop()
 s=json.loads(state.iloc[-1].payload);p=s['forecast']
-cols=st.columns(6)
-for col,label,value in zip(cols,['Air quality','Temperature','Rain','Humidity','UV index','Wind'],[f"{p['aqi']:.0f} AQI",f"{p['temperature']:.1f} °C",f"{p['precipitation']:.1f} mm · {p['rain_probability']:.0%}",f"{p['humidity']:.0f}%",f"{p['uv']:.1f}",f"{p['wind_speed']:.1f} m/s · {p['wind_direction']:.0f}°"]):col.metric(label,value)
+tiles=[('Air quality',f"{p['aqi']:.0f}",'US AQI'),('Temperature',f"{p['temperature']:.1f}",'°C'),('Precipitation',f"{p['precipitation']:.1f}",f"mm/h · rain probability {p['rain_probability']:.0%}"),('Humidity',f"{p['humidity']:.0f}",'%'),('UV index',f"{p['uv']:.1f}",'UV index'),('Wind',f"{p['wind_speed']:.1f}",f"m/s · direction {p['wind_direction']:.0f}°")]
+for start in [0,3]:
+    for col,(label,value,unit) in zip(st.columns(3),tiles[start:start+3]):
+        col.metric(label,value);col.caption(unit)
 st.caption('Each model prediction targets 24 hours after its input origin. The ledger records issue, origin and valid times.')
 tabs=st.tabs(['Weather report','Forecast ledger','Agent activity','Drift & failures','Explore data','Models & explanations'])
 with tabs[0]:
@@ -51,7 +58,7 @@ with tabs[4]:
     metric=st.selectbox('Metric',TARGETS);raw['timestamp']=pd.to_datetime(raw.timestamp,utc=True)
     st.plotly_chart(px.line(raw,x='timestamp',y=metric),width='stretch')
     st.dataframe(raw[TARGETS].describe().T,width='stretch');st.subheader('Missing observations');st.bar_chart(raw[TARGETS].isna().mean())
-    st.plotly_chart(px.histogram(raw,x=metric),width='stretch');st.subheader('Correlations');st.dataframe(raw[TARGETS].corr(),width='stretch')
+    st.dataframe(raw[[c for c in ['timestamp','source','aqi_source','uv_source','timezone','wind_unit'] if c in raw]],width='stretch');st.plotly_chart(px.histogram(raw,x=metric),width='stretch');st.subheader('Correlations');st.dataframe(raw[TARGETS].corr(),width='stretch')
 with tabs[5]:
     path=ROOT/'metrics.json'
     if path.exists() or store.cloud:
@@ -59,7 +66,12 @@ with tabs[5]:
             from agentweather.models import load
             report=load(store)['report']
         else:report=json.loads(path.read_text())
-        st.dataframe(pd.DataFrame([{'model':m,'metric':c,**v} for m,rows in report.items() for c,v in rows.items()]),width='stretch')
+        st.dataframe(pd.DataFrame([{'model':m,'metric':c,**{k:v for k,v in values.items() if k!='reliability'}} for m,rows in report.items() for c,values in rows.items()]),width='stretch')
+    if (ROOT/'evaluation.json').exists():
+        evaluation=json.loads((ROOT/'evaluation.json').read_text())
+        st.subheader('Untouched chronological test results')
+        st.dataframe(pd.DataFrame([{'model':m,'metric':c,**{k:v for k,v in values.items() if k!='reliability'}} for m,rows in evaluation['test'].items() for c,values in rows.items()]),width='stretch')
+        st.json(evaluation['split'])
     cached=ROOT/'explanation.json'
     if cached.exists():
         explanation=json.loads(cached.read_text())

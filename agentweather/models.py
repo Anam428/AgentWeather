@@ -1,103 +1,120 @@
-import json, os, warnings
-import joblib
-import numpy as np
-import pandas as pd
+import json,os,warnings
+from pathlib import Path
+import joblib,numpy as np,pandas as pd
 from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
 from sklearn.linear_model import Ridge
 from sklearn.ensemble import RandomForestRegressor
-from sklearn.metrics import mean_absolute_error,mean_squared_error,r2_score
+from sklearn.metrics import mean_absolute_error,mean_squared_error,r2_score,brier_score_loss
 from .config import TARGETS,ROOT
 
 class LSTMRegressor:
-    def __init__(self,epochs=20):self.epochs=epochs
+    def __init__(self,columns,epochs=25):self.columns=columns;self.epochs=epochs
+    def sequence(self,X):
+        indices=[[self.columns.index(c if lag==0 else f'sequence_{lag}_{c}') for c in TARGETS] for lag in range(23,-1,-1)]
+        return np.stack([X[:,idx] for idx in indices],axis=1)
     def fit(self,X,y):
         import torch
         from torch import nn
         torch.set_num_threads(2);torch.manual_seed(42)
-        self.xs=StandardScaler().fit(X);self.ys=StandardScaler().fit(y)
-        # One sample contains the current feature vector, including temporal lags.
-        self.net=nn.LSTM(X.shape[1],32,batch_first=True);self.head=nn.Linear(32,y.shape[1])
-        opt=torch.optim.Adam(list(self.net.parameters())+list(self.head.parameters()),lr=.01)
-        xt=torch.tensor(self.xs.transform(X),dtype=torch.float32).unsqueeze(1)
+        seq=self.sequence(X);self.xs=StandardScaler().fit(seq.reshape(-1,len(TARGETS)));self.ys=StandardScaler().fit(y)
+        self.net=nn.LSTM(len(TARGETS),32,batch_first=True);self.head=nn.Linear(32,y.shape[1])
+        opt=torch.optim.Adam(list(self.net.parameters())+list(self.head.parameters()),lr=.003)
+        xt=torch.tensor(self.xs.transform(seq.reshape(-1,len(TARGETS))).reshape(seq.shape),dtype=torch.float32)
         yt=torch.tensor(self.ys.transform(y),dtype=torch.float32)
         for _ in range(self.epochs):
-            opt.zero_grad();h,_=self.net(xt);loss=nn.functional.mse_loss(self.head(h[:,-1]),yt);loss.backward();opt.step()
+            for start in range(0,len(xt),128):
+                opt.zero_grad();h,_=self.net(xt[start:start+128]);loss=nn.functional.mse_loss(self.head(h[:,-1]),yt[start:start+128]);loss.backward();opt.step()
         return self
     def predict(self,X):
         import torch
+        seq=self.sequence(X)
         with torch.no_grad():
-            h,_=self.net(torch.tensor(self.xs.transform(X),dtype=torch.float32).unsqueeze(1))
-            return self.ys.inverse_transform(self.head(h[:,-1]).numpy())
+            xt=torch.tensor(self.xs.transform(seq.reshape(-1,len(TARGETS))).reshape(seq.shape),dtype=torch.float32)
+            h,_=self.net(xt);return self.ys.inverse_transform(self.head(h[:,-1]).numpy())
 
 class Statistical:
+    def __init__(self,order=(0,0,0)):self.order=order
     def fit(self,X,y):
         from statsmodels.tsa.statespace.sarimax import SARIMAX
-        self.models=[]
-        # SARIMAX regression with exogenous causal observations and a constant.
-        self.xs=StandardScaler().fit(X);ex=self.xs.transform(X)[:,:len(TARGETS)]
+        self.models=[];self.xs=StandardScaler().fit(X[:,:len(TARGETS)]);ex=self.xs.transform(X[:,:len(TARGETS)])
         for j in range(y.shape[1]):
             with warnings.catch_warnings():
                 warnings.simplefilter('ignore')
-                self.models.append(SARIMAX(y[:,j],exog=ex,order=(0,0,0),trend='c').fit(disp=False,maxiter=40))
+                self.models.append(SARIMAX(y[:,j],exog=ex,order=self.order,trend='c',enforce_stationarity=False,enforce_invertibility=False).fit(disp=False,maxiter=60))
         return self
     def predict(self,X):
-        ex=self.xs.transform(X)[:,:len(TARGETS)]
-        return np.column_stack([m.forecast(len(X),exog=ex) for m in self.models])
+        ex=self.xs.transform(X[:,:len(TARGETS)])
+        # Independent one-row predictions make inference batch-size invariant.
+        return np.column_stack([np.array([m.forecast(1,exog=row.reshape(1,-1))[0] for row in ex]) for m in self.models])
 
 def scores(y,p):
-    return {c:{'rmse':float(np.sqrt(mean_squared_error(y[:,j],p[:,j]))),'mae':float(mean_absolute_error(y[:,j],p[:,j])),'r2':float(r2_score(y[:,j],p[:,j]))} for j,c in enumerate(TARGETS)}
+    result={c:{'rmse':float(np.sqrt(mean_squared_error(y[:,j],p[:,j]))),'mae':float(mean_absolute_error(y[:,j],p[:,j])),'r2':float(r2_score(y[:,j],p[:,j]))} for j,c in enumerate(TARGETS)}
+    si=TARGETS.index('wind_sin');co=TARGETS.index('wind_cos');ri=TARGETS.index('rain_probability')
+    truth=np.degrees(np.arctan2(y[:,si],y[:,co]));pred=np.degrees(np.arctan2(p[:,si],p[:,co]))
+    result['wind_direction']={'angular_mae_degrees':float(np.abs((pred-truth+180)%360-180).mean())}
+    prob=np.clip(p[:,ri],0,1);actual=y[:,ri]
+    reliability=[]
+    for low in np.arange(0,1,.2):
+        mask=(prob>=low)&(prob<(low+.2) if low<.8 else prob<=1)
+        if mask.any():reliability.append({'lower':float(low),'count':int(mask.sum()),'mean_probability':float(prob[mask].mean()),'observed_frequency':float(actual[mask].mean())})
+    result['rain_probability']['brier']=float(brier_score_loss(actual,prob));result['rain_probability']['reliability']=reliability
+    return result
+
+def relative_loss(metrics,baseline):return float(np.mean([metrics[c]['rmse']/max(baseline[c]['rmse'],1e-6) for c in TARGETS]))
+def should_promote(candidate,champion):return bool(np.isfinite(candidate) and (champion is None or candidate<champion-1e-9))
+
+def chronological_split(frame,columns):
+    data=frame.sort_values('timestamp').dropna(subset=columns+['y_'+c for c in TARGETS]).copy()
+    if len(data)<300:raise ValueError('Need at least 300 complete labelled hourly rows')
+    a=int(.6*len(data));b=int(.8*len(data));times=pd.to_datetime(data.timestamp,utc=True)
+    v=times.iloc[a];t=times.iloc[b]
+    return data[times+pd.Timedelta('24h')<v],data[(times>=v)&(times+pd.Timedelta('24h')<t)],data[times>=t]
 
 def train(frame,store,quick=False):
-    cols=[c for c in frame if c not in ['timestamp','id'] and not c.startswith('y_')]
-    target=['y_'+c for c in TARGETS]
-    usable=frame.dropna(subset=cols+target).copy()
-    if len(usable)<240:raise ValueError('Need at least 240 complete labelled hourly rows after feature warmup. Import genuine historical observations or collect longer.')
-    split=int(len(usable)*.8)
-    # Purge labels whose observation time overlaps the validation period.
-    boundary=pd.to_datetime(usable.iloc[split]['timestamp'],utc=True)
-    tr=usable[pd.to_datetime(usable.timestamp,utc=True)+pd.Timedelta('24h')<boundary]
-    va=usable.iloc[split:]
-    X=tr[cols].to_numpy(float);y=tr[target].to_numpy(float);vx=va[cols].to_numpy(float);vy=va[target].to_numpy(float)
-    report={'naive':scores(vy,va[TARGETS].to_numpy(float))};models={}
-    factories={'ridge':lambda:make_pipeline(StandardScaler(),Ridge(alpha=10)),'random_forest':lambda:RandomForestRegressor(n_estimators=40 if quick else 180,min_samples_leaf=4,random_state=42,n_jobs=2),'sarimax':Statistical,'lstm':lambda:LSTMRegressor(3 if quick else 30)}
+    cols=[c for c in frame if c not in ['timestamp','id'] and not c.startswith('y_')];targets=['y_'+c for c in TARGETS]
+    tr,va,te=chronological_split(frame,cols)
+    X=tr[cols].to_numpy(float);y=tr[targets].to_numpy(float);vx=va[cols].to_numpy(float);vy=va[targets].to_numpy(float)
+    tx=te[cols].to_numpy(float);ty=te[targets].to_numpy(float)
+    validation={'naive':scores(vy,va[TARGETS].to_numpy(float))};test={'naive':scores(ty,te[TARGETS].to_numpy(float))};models={}
+    factories={'ridge':lambda:make_pipeline(StandardScaler(),Ridge(alpha=10)),'random_forest':lambda:RandomForestRegressor(n_estimators=40 if quick else 120,min_samples_leaf=4,random_state=42,n_jobs=2),'sarimax_ar0':lambda:Statistical((0,0,0)),'sarimax_ar1':lambda:Statistical((1,0,0)),'lstm':lambda:LSTMRegressor(cols,3 if quick else 25)}
     for name,factory in factories.items():
-        model=factory().fit(X,y);report[name]=scores(vy,model.predict(vx));models[name]=model
-    # Unit-independent aggregate relative to baseline validation RMSE.
-    def loss(metrics):return float(np.mean([metrics[c]['rmse']/max(report['naive'][c]['rmse'],1e-6) for c in TARGETS]))
-    best=min(models,key=lambda n:loss(report[n]));candidate=loss(report[best])
-    path=ROOT/'champion.joblib';promote=True
-    old=None
+        model=factory().fit(X,y);validation[name]=scores(vy,model.predict(vx));models[name]=model
+    best=min(models,key=lambda n:relative_loss(validation[n],validation['naive']))
+    # Freeze selection before reading test outcomes. No hyperparameter decisions use test results.
+    for name,model in models.items():test[name]=scores(ty,model.predict(tx))
+    candidate=relative_loss(validation[best],validation['naive']);path=ROOT/'champion.joblib';old=None;champion_score=None
     if store.cloud:
         versions=store.project.get_model_registry().get_models('agentweather')
         if versions:old=load(store)
     elif path.exists():old=joblib.load(path)
-    if old is not None:
-        if old['columns']==cols:
-            promote=candidate<loss(scores(vy,old['model'].predict(vx)))
-    # Keep validation-only models so champion comparison remains honest on this window.
-    payload={'model':models[best],'name':best,'columns':cols,'metrics':report[best],'reference':tr[cols].tail(500),'trained_through':str(tr.timestamp.max()),'validation_start':str(boundary),'report':report,'synthetic':os.getenv('DEMO')=='1'}
+    comparison={'validation_start':str(va.timestamp.min()),'validation_end':str(va.timestamp.max()),'rows':len(va)}
+    if old is not None and all(c in va.columns for c in old['columns']):
+        # A previous model trained on this validation/test period cannot be fairly compared.
+        if pd.to_datetime(old['trained_through'],utc=True)<pd.to_datetime(va.timestamp.min(),utc=True):
+            champion_score=relative_loss(scores(vy,old['model'].predict(va[old['columns']].to_numpy(float))),validation['naive'])
+        else:
+            raise ValueError('Champion training overlaps current validation. Advance evaluation window before promotion.')
+    promote=should_promote(candidate,champion_score)
+    evaluation={'selected_model':best,'validation':validation,'test':test,'split':{'training_rows':len(tr),'validation_rows':len(va),'test_rows':len(te),'training_end':str(tr.timestamp.max()),'validation_start':str(va.timestamp.min()),'validation_end':str(va.timestamp.max()),'test_start':str(te.timestamp.min()),'test_end':str(te.timestamp.max())},'promotion':{**comparison,'candidate_score':candidate,'champion_score':champion_score,'promoted':promote},'lstm_sequence_hours':24}
+    from .drift import calibration
+    evaluation['drift_calibration']=calibration(tr,va,te)
+    payload={'model':models[best],'name':best,'columns':cols,'metrics':validation[best],'reference':tr[cols].tail(500),'trained_through':str(tr.timestamp.max()),'validation_start':str(va.timestamp.min()),'report':validation,'synthetic':os.getenv('DEMO')=='1','evaluation':evaluation}
     if promote:
         joblib.dump(payload,path)
         if store.cloud:
-            registry=store.project.get_model_registry()
-            model=registry.python.create_model(name='agentweather',metrics={'relative_rmse':candidate},description='24h targets, '+best)
             import shutil
-            directory=ROOT/'registry_upload';directory.mkdir(exist_ok=True)
-            shutil.copy2(path,directory/'champion.joblib')
-            model.save(str(directory))
-    (ROOT/'metrics.json').write_text(json.dumps(report,indent=2))
-    store.log('training',model=best,promoted=promote,relative_rmse=candidate,validation_start=str(boundary),report=json.dumps(report))
-    return report
+            folder=ROOT/'registry_upload';folder.mkdir(exist_ok=True);shutil.copy2(path,folder/'champion.joblib')
+            model=store.project.get_model_registry().python.create_model(name='agentweather',metrics={'relative_rmse':candidate},description='24h targets, '+best);model.save(str(folder))
+    (ROOT/'metrics.json').write_text(json.dumps(validation,indent=2));(ROOT/'evaluation.json').write_text(json.dumps(evaluation,indent=2))
+    store.log('training',model=best,promoted=promote,relative_rmse=candidate,validation_start=str(va.timestamp.min()),report=json.dumps(evaluation))
+    return validation
 
 def load(store):
     if store.cloud:
-        registry=store.project.get_model_registry()
-        versions=registry.get_models('agentweather')
-        if not versions:raise RuntimeError('No registered model. Run training first.')
-        directory=max(versions,key=lambda m:m.version).download()
-        from pathlib import Path
-        path=next(Path(directory).rglob('champion.joblib'))
+        versions=store.project.get_model_registry().get_models('agentweather')
+        if not versions:raise RuntimeError('No registered model')
+        path=next(Path(max(versions,key=lambda m:m.version).download()).rglob('champion.joblib'))
     else:path=ROOT/'champion.joblib'
     if not path.exists():raise RuntimeError('No trained model. Run training first.')
     return joblib.load(path)

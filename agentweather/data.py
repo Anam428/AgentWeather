@@ -32,7 +32,7 @@ def collect():
     if abs(t-at)>pd.Timedelta('2h'):raise ValueError('AQICN observation is too stale to align with weather')
     direction=np.deg2rad(c.get('wind_deg',np.nan))
     # pop is a provider forecast, never an observed training label.
-    row={'timestamp':t,'aqi':float(aq['aqi']),'temperature':c['temp'],'humidity':c['humidity'],'uv':meteo['uv_index'][ix],'wind_speed':c['wind_speed'],'wind_sin':np.sin(direction),'wind_cos':np.cos(direction),'precipitation':c.get('rain',{}).get('1h',0)+c.get('snow',{}).get('1h',0),'rain_probability':np.nan,'source':weather_source+'_aqicn','uv_source':'open_meteo_modelled','aqicn_timestamp':at.isoformat()}
+    row={'timestamp':t,'aqi':float(aq['aqi']),'temperature':c['temp'],'humidity':c['humidity'],'uv':meteo['uv_index'][ix],'wind_speed':c['wind_speed'],'wind_sin':np.sin(direction),'wind_cos':np.cos(direction),'precipitation':c.get('rain',{}).get('1h',0)+c.get('snow',{}).get('1h',0),'rain_probability':np.nan,'source':weather_source+'_aqicn','uv_source':'open_meteo_modelled','aqicn_timestamp':at.isoformat(),'aqi_source':'aqicn_station','timezone':'UTC','local_timezone':'Asia/Karachi','wind_unit':'m/s','precipitation_unit':'mm/h','temperature_unit':'degC'}
     # UV is a labelled model estimate. Provider forecast probability is never used as observed truth.
     return pd.DataFrame([row]),{'weather':w,'air_quality':a}
 
@@ -52,6 +52,8 @@ def features(raw):
     out['hour_sin']=np.sin(out.index.hour*2*np.pi/24)
     out['hour_cos']=np.cos(out.index.hour*2*np.pi/24)
     out['month']=out.index.month;out['dayofweek']=out.index.dayofweek
+    sequences=pd.DataFrame({f'sequence_{lag}_{col}':df[col].shift(lag) for lag in range(1,24) for col in TARGETS},index=df.index)
+    out=pd.concat([out,sequences],axis=1)
     for col in TARGETS:out['y_'+col]=observed[col].shift(-24)
     return out.reset_index()
 
@@ -102,3 +104,19 @@ def historical_combined(start,end):
     merged=weather.drop(columns=['aqi','uv']).merge(air,on='timestamp',how='left',validate='one_to_one')
     merged['aqi']=merged['us_aqi'];merged['uv']=merged['uv_index']
     return merged
+
+
+def recent_modelled():
+    """Recent model estimates for causal continuity, never labelled as station observations."""
+    common={'latitude':float(os.getenv('LATITUDE','24.8607')),'longitude':float(os.getenv('LONGITUDE','67.0011')),'timezone':'UTC','past_days':7,'forecast_days':1}
+    weather=get('https://api.open-meteo.com/v1/forecast',{**common,'wind_speed_unit':'ms','hourly':'temperature_2m,relative_humidity_2m,precipitation,wind_speed_10m,wind_direction_10m'})['hourly']
+    air=get('https://air-quality-api.open-meteo.com/v1/air-quality',{**common,'hourly':'pm2_5,pm10,us_aqi,uv_index'})['hourly']
+    w=pd.DataFrame(weather).rename(columns={'time':'timestamp'});a=pd.DataFrame(air).rename(columns={'time':'timestamp'})
+    d=w.merge(a,on='timestamp',validate='one_to_one');d['timestamp']=pd.to_datetime(d.timestamp,utc=True)
+    d=d[d.timestamp<=pd.Timestamp.now(tz='UTC').floor('h')].copy()
+    angle=np.deg2rad(d.wind_direction_10m)
+    d['temperature']=d.temperature_2m;d['humidity']=d.relative_humidity_2m;d['wind_speed']=d.wind_speed_10m
+    d['wind_sin']=np.sin(angle);d['wind_cos']=np.cos(angle);d['aqi']=d.us_aqi;d['uv']=d.uv_index;d['rain_probability']=np.nan
+    d['source']='open_meteo_recent_modelled';d['aqi_source']='open_meteo_cams';d['uv_source']='open_meteo_cams'
+    d['timezone']='UTC';d['local_timezone']='Asia/Karachi';d['wind_unit']='m/s';d['precipitation_unit']='mm/h';d['temperature_unit']='degC'
+    return d[['timestamp']+TARGETS+['pm2_5','pm10','source','aqi_source','uv_source','timezone','local_timezone','wind_unit','precipitation_unit','temperature_unit']]

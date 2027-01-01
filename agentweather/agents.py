@@ -40,6 +40,10 @@ def llm(store,agent,prompt,fallback):
     store.log('calls',agent=agent,prompt=prompt,response=response,latency_ms=(time.monotonic()-start)*1000,status=status)
     return response
 
+def report_required(prior_date,today,prior_alerts,alerts):
+    def signature(items):return sorted(set((a['metric'],a['audience']) for a in items))
+    return prior_date!=today or signature(prior_alerts)!=signature(alerts)
+
 def run(store,frame,replay=False):
     artifact=load(store);cols=artifact['columns'];latest=frame.iloc[-1:]
     if latest[cols].isna().any(axis=None):raise RuntimeError('Newest observation lacks complete features. Refusing stale forecast.')
@@ -67,8 +71,7 @@ def run(store,frame,replay=False):
         return {'alerts':alerts}
     def report(s):
         previous=prior_state.get('report_date');today=issue.strftime('%Y-%m-%d')
-        changed=s['alerts']!=prior_state.get('alerts',[])
-        if previous==today and not changed:
+        if not report_required(previous,today,prior_state.get('alerts',[]),s['alerts']):
             return {'report':prior_state.get('report','')}
         fallback=f"{CITY} weather outlook for {issue+pd.Timedelta('24h')}. Temperature {s['forecast']['temperature']:.1f} °C, AQI {s['forecast']['aqi']:.0f}, rain chance {s['forecast']['rain_probability']:.0%}. {len(s['alerts'])} audience-specific hazard notices."
         result=llm(store,'report',json.dumps({'city':CITY,'valid_at':str(issue+pd.Timedelta('24h')),'forecast':s['forecast'],'alerts':s['alerts']}),fallback)
@@ -76,10 +79,7 @@ def run(store,frame,replay=False):
         return {'report':result}
     def drift(s):
         events=[];reference=artifact['reference'];live=frame.tail(24)
-        for c in cols:
-            scale=max(float(reference[c].std()),.001)
-            score=abs(float(live[c].mean())-float(reference[c].mean()))/scale
-            if score>3:events.append({'metric':c,'drift_type':'data','score':score,'threshold':3.0})
+        error_ratios={}
         if not ledger.empty:
             actual=frame.set_index(pd.to_datetime(frame.timestamp,utc=True))
             for c in TARGETS:
@@ -92,7 +92,10 @@ def run(store,frame,replay=False):
                         if np.isfinite(obs) and not actual.loc[r.valid_at,c+'_missing']:errors.append((float(r.forecast)-float(obs))**2)
                 if len(errors)>=12:
                     score=float(np.sqrt(np.mean(errors)))/max(artifact['metrics'][c]['rmse'],.001)
-                    if score>2:events.append({'metric':c,'drift_type':'model','score':score,'threshold':2.0})
+                    error_ratios[c]=score
+        from .drift import detect
+        thresholds=artifact.get('evaluation',{}).get('drift_calibration',{})
+        events=detect(reference,live,error_ratios,thresholds.get('data_threshold',3.0),thresholds.get('model_threshold',2.0))
         for event in events:store.log('drift',**event,action='request_training')
         if events:store.log('activity',agent='drift',decision='Team notification available in dashboard and workflow summary. Extra training requested.')
         return {'drift':events,'retrain':bool(events)}
@@ -103,6 +106,6 @@ def run(store,frame,replay=False):
         graph.add_node(name,logged)
     graph.add_edge(START,'forecast');graph.add_edge('forecast','alert');graph.add_edge('alert','report');graph.add_edge('report','drift');graph.add_edge('drift',END)
     state=graph.compile().invoke({'run_id':str(uuid.uuid4())})
-    saved={**state,'report_date':issue.strftime('%Y-%m-%d')}
+    saved={**state,'mode':'historical_replay' if replay else 'live','last_observation':issue.isoformat(),'report_date':issue.strftime('%Y-%m-%d')}
     store.put('state',pd.DataFrame([{'id':'latest','payload':json.dumps(saved)}]))
     return state

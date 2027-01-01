@@ -85,3 +85,69 @@ def test_auto_store_reports_fallback_without_credentials(tmp_path,monkeypatch):
     assert 'fallback' in store.status
     store.put('state',pd.DataFrame([{'id':'latest','payload':'artifact'}]))
     assert store.read('state').iloc[0].payload=='artifact'
+
+def test_worse_candidate_cannot_promote():
+    from agentweather.models import should_promote
+    assert not should_promote(1.2,1.0)
+    assert not should_promote(1.0,1.0)
+    assert should_promote(.8,1.0)
+    assert not should_promote(float('nan'),None)
+
+def test_chronological_splits_purge_future_labels():
+    from agentweather.models import chronological_split
+    f=features(demo(30));cols=[c for c in f if c!='timestamp' and not c.startswith('y_')]
+    tr,va,te=chronological_split(f,cols)
+    assert tr.timestamp.max()+pd.Timedelta('24h')<va.timestamp.min()
+    assert va.timestamp.max()+pd.Timedelta('24h')<te.timestamp.min()
+
+def test_lstm_sequence_has_24_causal_hours():
+    from agentweather.models import LSTMRegressor
+    f=features(demo(20)).dropna();cols=[c for c in f if c!='timestamp' and not c.startswith('y_')]
+    seq=LSTMRegressor(cols).sequence(f[cols].to_numpy(float))
+    assert seq.shape[1:]==(24,len(TARGETS))
+    assert seq[0,-1,1]==f.iloc[0].temperature
+    assert seq[0,0,1]==f.iloc[0].sequence_23_temperature
+
+def test_reports_daily_or_new_hazard_only():
+    from agentweather.agents import report_required
+    alert={'metric':'aqi','audience':'general_public','valid_at':'a'}
+    assert not report_required('d','d',[alert],[{**alert,'valid_at':'b'}])
+    assert report_required('d','next',[alert],[alert])
+    assert report_required('d','d',[],[alert])
+
+def test_drift_data_and_error_channels():
+    from agentweather.drift import detect
+    reference=demo(20);live=reference.tail(24).copy()
+    live['aqi']+=8*reference.aqi.std()
+    events=detect(reference,live,{'temperature':3.0})
+    assert {'data','model'}=={e['drift_type'] for e in events}
+    assert not detect(reference,reference,{'temperature':1.0},100,2)
+
+def test_audience_coverage_and_timezone():
+    alerts=hazards(physical([180,40,12,1,90,9,18,0,1]))
+    assert {a['audience'] for a in alerts}=={'general_public','sensitive_groups','outdoor_workers'}
+    assert {a['metric'] for a in alerts}=={'aqi','temperature','precipitation','humidity','uv','wind'}
+    utc=pd.Timestamp('2027-01-01T00:00Z')
+    assert utc.tz_convert('Asia/Karachi').hour==5
+
+def test_drift_trigger_really_calls_training_and_persists(tmp_path,monkeypatch):
+    import agentweather.store as module
+    from agentweather.scheduling import retrain_if_requested
+    monkeypatch.setattr(module,'ROOT',tmp_path);monkeypatch.setenv('STORE','local')
+    calls=[];store=module.Store()
+    assert retrain_if_requested({'retrain':True},'frame',store,lambda f,s:calls.append(f))
+    assert calls==['frame']
+    fresh=module.Store()
+    assert set(fresh.read('activity').decision)=={'training_started','training_completed'}
+    assert not retrain_if_requested({'retrain':False},'frame',fresh,lambda *args:calls.append('bad'))
+
+def test_injected_llm_http_failure_logs_fallback(tmp_path,monkeypatch):
+    import agentweather.store as module
+    import agentweather.agents as agents
+    monkeypatch.setattr(module,'ROOT',tmp_path);monkeypatch.setenv('STORE','local');monkeypatch.setenv('GROQ_API_KEY','test')
+    def fail(*args,**kwargs):raise RuntimeError('injected provider failure')
+    monkeypatch.setattr(agents.requests,'post',fail)
+    store=module.Store()
+    assert agents.llm(store,'report','forecast','fixed fallback')=='fixed fallback'
+    assert module.Store().read('calls').iloc[0].status=='fallback'
+    assert len(module.Store().read('failures'))==1
