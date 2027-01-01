@@ -1,0 +1,19 @@
+name: Fresh runner production registry verification
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  download:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install 'torch>=2.5,<3' --index-url https://download.pytorch.org/whl/cpu
+      - run: pip install 'hopsworks>=4,<5' pyarrow statsmodels scikit-learn joblib
+      - run: python scripts/verify_registry_download.py
+        env:
+          HOPSWORKS_API_KEY: ${{ secrets.HOPSWORKS_API_KEY }}
