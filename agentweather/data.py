@@ -36,7 +36,7 @@ def collect():
     if abs(t-at)>pd.Timedelta('2h'):raise ValueError('AQICN observation is too stale to align with weather')
     direction=np.deg2rad(c.get('wind_deg',np.nan))
     # pop is a provider forecast, never an observed training label.
-    row={'timestamp':t,'aqi':float(aq['aqi']),'temperature':c['temp'],'humidity':c['humidity'],'uv':meteo['uv_index'][ix],'wind_speed':c['wind_speed'],'wind_sin':np.sin(direction),'wind_cos':np.cos(direction),'precipitation':c.get('rain',{}).get('1h',0)+c.get('snow',{}).get('1h',0),'rain_probability':np.nan,'source':weather_source+'_aqicn','uv_source':'open_meteo_modelled','aqicn_timestamp':at.isoformat(),'aqi_source':'aqicn_station','timezone':'UTC','local_timezone':'Asia/Karachi','wind_unit':'m/s','precipitation_unit':'mm/h','temperature_unit':'degC'}
+    row={'timestamp':t,'aqi':float(aq['aqi']),'temperature':c['temp'],'humidity':c['humidity'],'uv':meteo['uv_index'][ix],'wind_speed':c['wind_speed'],'wind_sin':np.sin(direction),'wind_cos':np.cos(direction),'precipitation':c.get('rain',{}).get('1h',0)+c.get('snow',{}).get('1h',0),'rain_probability':np.nan,'source':weather_source+'_aqicn','uv_source':'open_meteo_modelled','aqicn_timestamp':at.isoformat(),'aqi_source':'aqicn_station','timezone':'UTC','local_timezone':'Asia/Karachi','wind_unit':'m/s','precipitation_unit':'mm/h','temperature_unit':'degC','aqicn_timezone':aq['time'].get('tz','unknown')}
     # UV is a labelled model estimate. Provider forecast probability is never used as observed truth.
     return pd.DataFrame([row]),{'weather':w,'air_quality':a}
 

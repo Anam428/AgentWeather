@@ -35,7 +35,7 @@ def main():
         if not args.csv:parser.error('--csv required. Supply timestamped historical observations, not API forecasts.')
         data=pd.read_csv(args.csv)
         if 'source' not in data:data['source']='user_historical_import'
-        ingest(store,data);return
+        ingest(store,data);store.flush();return
     if args.command in ['ingest','hourly']:
         raw,payload=collect();store.log('raw',payload=json.dumps(payload));frame=ingest(store,raw)
     else:frame=features(store.read('observations'))
@@ -47,4 +47,5 @@ def main():
         output=os.getenv('GITHUB_STEP_SUMMARY')
         if output:
             with open(output,'a') as f:f.write('AgentWeather completed. Drift events '+str(len(result['drift']))+'\n'+result['report']+'\n')
+    store.flush()
 if __name__=='__main__':main()

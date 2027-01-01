@@ -123,3 +123,16 @@ def load(store):
     else:path=ROOT/'champion.joblib'
     if not path.exists():raise RuntimeError('No trained model. Run training first.')
     return joblib.load(path)
+
+
+def register_local_artifact(store):
+    """Migrate a trusted local champion to the verified primary Model Registry."""
+    if not store.cloud:return None
+    registry=store.project.get_model_registry()
+    versions=registry.get_models('agentweather')
+    if versions:return max(versions,key=lambda m:m.version).version
+    import shutil
+    payload=joblib.load(ROOT/'champion.joblib')
+    folder=ROOT/'registry_upload';folder.mkdir(exist_ok=True);shutil.copy2(ROOT/'champion.joblib',folder/'champion.joblib')
+    model=registry.python.create_model(name='agentweather',description='AgentWeather production champion, '+payload['name'])
+    model.save(str(folder));return model.version

@@ -24,7 +24,7 @@ if (ROOT/'snapshot.json').exists():
     metadata=json.loads((ROOT/'snapshot.json').read_text())
     
     if metadata['mode']=='live':
-        st.info('LIVE PIPELINE · Forecasts use station readings and labelled model estimates. Check the latest observation time below.')
+        st.info('LIVE PIPELINE · Forecasts use the latest available inputs. Station and modelled source tags are shown in Explore data.')
     else:st.warning('HISTORICAL REPLAY · Modelled Karachi data. Not a current live forecast.')
     st.caption('Latest input '+metadata['last_observation']+' UTC · Karachi time '+str(pd.to_datetime(metadata['last_observation'],utc=True).tz_convert('Asia/Karachi'))+' · Source provenance is available below.')
     age=pd.Timestamp.now(tz='UTC')-pd.to_datetime(metadata['last_observation'],utc=True)

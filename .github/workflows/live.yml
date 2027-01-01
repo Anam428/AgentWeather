@@ -15,7 +15,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
-      STORE: local
+      STORE: auto
+      HOPSWORKS_HOST: eu-west.cloud.hopsworks.ai
+      HOPSWORKS_PROJECT: agentweather_anam428
+      HOPSWORKS_API_KEY: ${{ secrets.HOPSWORKS_API_KEY }}
       DATA_DIR: runtime/live
       SNAPSHOT_DIR: snapshots/karachi
       MPLCONFIGDIR: runtime/mpl
@@ -33,7 +36,7 @@ jobs:
         with:
           python-version: '3.11'
       - run: pip install 'torch>=2.5,<3' --index-url https://download.pytorch.org/whl/cpu
-      - run: pip install 'numpy<3' 'pandas<3' scikit-learn statsmodels shap langgraph requests python-dotenv joblib
+      - run: pip install 'numpy<3' 'pandas<3' scikit-learn statsmodels shap langgraph requests python-dotenv joblib 'hopsworks[python]>=4,<5' pyarrow 'pyasn1==0.4.8' 'pyasn1-modules==0.2.8'
       - name: Restore last successful runner state
         run: |
           mkdir -p runtime/live
@@ -42,6 +45,7 @@ jobs:
       - run: python scripts/live_pipeline.py
       - run: python scripts/build_snapshot.py
         env:
+          STORE: local
           SNAPSHOT_MODE: live
       - name: Publish refreshed public dashboard data
         run: |
