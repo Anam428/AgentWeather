@@ -7,13 +7,16 @@ jobs:
   verify:
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    outputs:
+      registry_version: ${{ steps.sdk.outputs.registry_version }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-      - run: pip install 'hopsworks>=4,<5' pyarrow pandas
-      - run: python scripts/verify_hopsworks.py
+      - run: pip install 'hopsworks[python]>=4,<5' pyarrow pandas
+      - id: sdk
+        run: python scripts/verify_hopsworks.py
         env:
           HOPSWORKS_HOST: eu-west.cloud.hopsworks.ai
           HOPSWORKS_PROJECT: agentweather_anam428
@@ -22,3 +25,18 @@ jobs:
         with:
           name: hopsworks-sdk-verification
           path: verification/
+
+  clean-registry-download:
+    needs: verify
+    if: needs.verify.outputs.registry_version != ''
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install 'hopsworks>=4,<5' pyarrow
+      - run: python scripts/verify_registry_download.py
+        env:
+          HOPSWORKS_API_KEY: ${{ secrets.HOPSWORKS_API_KEY }}
+          REGISTRY_VERSION: ${{ needs.verify.outputs.registry_version }}

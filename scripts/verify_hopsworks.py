@@ -47,3 +47,6 @@ except Exception as exc:out['login']={'ok':False,'exception':error(exc)}
 Path('verification').mkdir(exist_ok=True)
 Path('verification/hopsworks.json').write_text(json.dumps(out,indent=2))
 print(json.dumps(out,indent=2))
+
+if out.get('registry',{}).get('ok') and os.getenv('GITHUB_OUTPUT'):
+    with open(os.environ['GITHUB_OUTPUT'],'a') as f:f.write('registry_version='+str(out['registry']['version'])+'\n')
