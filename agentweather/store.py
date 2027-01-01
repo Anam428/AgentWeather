@@ -10,16 +10,9 @@ class Store:
         if mode in ['hopsworks','auto']:
             try:
                 import hopsworks
-                self.project=hopsworks.login(host=os.getenv('HOPSWORKS_HOST','eu.hopsable.com'),port=443,project=os.getenv('HOPSWORKS_PROJECT','anam428'),api_key_value=required('HOPSWORKS_API_KEY'))
+                self.project=hopsworks.login(host=os.getenv('HOPSWORKS_HOST','eu-west.cloud.hopsworks.ai'),port=443,project=os.getenv('HOPSWORKS_PROJECT','agentweather_anam428'),api_key_value=required('HOPSWORKS_API_KEY'))
                 name=os.getenv('HOPSWORKS_FEATURE_STORE')
-                if not name:
-                    from hopsworks_common import client
-                    payload=client.get_instance()._send_request('GET',['project',str(self.project.id),'featurestores'])
-                    items=payload if isinstance(payload,list) else payload.get('items',payload.get('featurestores',[]))
-                    names=[item['name'] for item in items if isinstance(item,dict) and 'name' in item]
-                    if len(names)!=1:raise RuntimeError('Feature Store selection unavailable. Set HOPSWORKS_FEATURE_STORE to a verified name.')
-                    name=names[0]
-                self.fs=self.project.get_feature_store(name=name)
+                self.fs=self.project.get_feature_store(name=name) if name else self.project.get_feature_store()
                 self.cloud=True;self.status='Hopsworks Feature Store active'
             except Exception as exc:
                 if mode=='hopsworks':raise

@@ -159,3 +159,22 @@ def test_statistical_vectorization_matches_independent_one_step_forecasts():
     ex=model.xs.transform(X[:3])
     expected=np.column_stack([[float(m.forecast(1,exog=row.reshape(1,-1))[0]) for row in ex] for m in model.models])
     assert np.allclose(model.predict(X[:3]),expected)
+
+def test_matured_forecast_error_triggers_drift_and_state_persists(tmp_path,monkeypatch):
+    import agentweather.store as module
+    import agentweather.agents as agents
+    monkeypatch.setattr(module,'ROOT',tmp_path);monkeypatch.setenv('STORE','local');monkeypatch.delenv('GROQ_API_KEY',raising=False)
+    frame=features(demo(20));values=frame[TARGETS].iloc[-1].to_numpy(float)
+    class ConstantModel:
+        def predict(self,x):return np.tile(values,(len(x),1))
+    artifact={'columns':TARGETS,'model':ConstantModel(),'name':'test','reference':frame[TARGETS].tail(200),'metrics':{c:{'rmse':1.0} for c in TARGETS}}
+    monkeypatch.setattr(agents,'load',lambda store:artifact)
+    store=module.Store();rows=[]
+    for i,(_,row) in enumerate(frame.iloc[-13:-1].iterrows()):
+        rows.append({'id':f'error-{i}','metric':'aqi','forecast':float(row.aqi)+1000,'valid_at':row.timestamp.isoformat(),'issued_at':(row.timestamp-pd.Timedelta('24h')).isoformat()})
+    store.put('ledger',pd.DataFrame(rows));state=agents.run(store,frame)
+    assert state['retrain']
+    assert any(e['drift_type']=='model' and e['metric']=='aqi' for e in state['drift'])
+    fresh=module.Store();before=len(fresh.read('ledger'));agents.run(fresh,frame)
+    assert len(module.Store().read('ledger'))==before
+    assert len(module.Store().read('state'))==1

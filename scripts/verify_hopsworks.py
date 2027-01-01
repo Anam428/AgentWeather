@@ -3,7 +3,7 @@ import os,json,inspect,tempfile,hashlib,contextlib,io,importlib.metadata
 from pathlib import Path
 import pandas as pd
 import hopsworks
-out={'sdk_version':importlib.metadata.version('hopsworks'),'host':'eu.hopsable.com','port':443}
+out={'sdk_version':importlib.metadata.version('hopsworks'),'host':os.getenv('HOPSWORKS_HOST','eu-west.cloud.hopsworks.ai'),'port':443}
 def error(exc):
     text=str(exc)
     for name in ['HOPSWORKS_API_KEY','OPENWEATHER_API_KEY','AQICN_TOKEN','GROQ_API_KEY']:
@@ -11,7 +11,7 @@ def error(exc):
     return {'type':type(exc).__name__,'message':text}
 try:
     with contextlib.redirect_stdout(io.StringIO()),contextlib.redirect_stderr(io.StringIO()):
-        project=hopsworks.login(host='eu.hopsable.com',port=443,project='anam428',api_key_value=os.environ['HOPSWORKS_API_KEY'])
+        project=hopsworks.login(host=os.getenv('HOPSWORKS_HOST','eu-west.cloud.hopsworks.ai'),port=443,project=os.getenv('HOPSWORKS_PROJECT','agentweather_anam428'),api_key_value=os.environ['HOPSWORKS_API_KEY'])
     out['login']={'ok':True,'project_id':project.id,'project_name':project.name}
     try:
         with contextlib.redirect_stdout(io.StringIO()),contextlib.redirect_stderr(io.StringIO()):fs=project.get_feature_store()
