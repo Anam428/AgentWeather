@@ -2,20 +2,20 @@
   "mode": "live",
   "primary_store": "hopsworks",
   "hopsworks_receipts": {
-    "observations": 2273,
-    "features": 2273,
-    "failures": 3,
+    "observations": 186,
+    "features": 2274,
+    "raw": 1,
     "ledger": 240,
-    "state": 1,
-    "activity": 11,
+    "activity": 8,
     "calls": 1,
+    "state": 1,
     "training": 1
   },
   "model_registry": "hopsworks",
-  "last_observation": "2027-01-01 16:00:00+00:00",
+  "last_observation": "2027-01-01 17:00:00+00:00",
   "station_ingested": false,
   "bootstrap_training": false,
-  "extra_training_trigger": null,
+  "extra_training_trigger": "controlled_drift_verification",
   "drift_events": 0,
   "forecast_points": 24
 }
