@@ -66,3 +66,15 @@ GitHub Actions performs hourly ingestion and forecasting and checks daily traini
 - The 24-point trajectory follows the newest-24-input-rows approach. Compare it with horizon-specific models when sufficient real data exists.
 
 See [the report](docs/report.md) and [verification status](docs/status.md). This repository is original work created with AI assistance. Review the code, understand its limitations and disclose assistance according to course rules.
+
+## Free-endpoint update
+
+The live collector now uses OpenWeather standard 2.5 current weather, with a labelled Open-Meteo modelled-weather fallback when the key is unavailable. Open-Meteo supplies modelled hourly UV. AQICN remains the live AQI source. No paid One Call endpoints are called by ingestion or diagnostics. OpenWeather's free 2.5 forecast endpoint is checked separately and its forecasts are never treated as observed training labels.
+
+Hopsworks defaults are project anam428 and host eu.hopsable.com, overridable through HOPSWORKS_PROJECT and HOPSWORKS_HOST. Earlier One Call setup instructions above are superseded by this update.
+
+```bash
+python -m agentweather.cli history --start 2026-10-01 --end 2026-12-29 --csv history.csv
+```
+
+The historical downloader records Open-Meteo provenance and keeps missing variables missing. The Karachi download returned 2,160 hourly records with temperature, humidity, precipitation and wind. AQI is not included and requested historical UV values were all null. Full six-group training remains blocked until those histories are supplied or a clearly documented alternative source is integrated. Reanalysis and modelled current estimates must not be described as station observations.

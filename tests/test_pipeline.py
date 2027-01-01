@@ -53,3 +53,16 @@ def test_history_keeps_missing_targets_and_provenance(monkeypatch):
     assert frame.aqi.isna().all() and frame.iloc[0].uv==3
     assert frame.iloc[0].source=='open_meteo_reanalysis'
     assert np.isclose(frame.iloc[0].wind_sin,1)
+
+def test_current_weather_falls_back_without_onecall(monkeypatch):
+    import agentweather.data as module
+    now=pd.Timestamp.now(tz='UTC').floor('h').isoformat()
+    def fake_get(url,params):
+        if 'open-meteo' in url:return {'hourly':{'time':[now],'temperature_2m':[25],'relative_humidity_2m':[65],'precipitation':[0],'wind_speed_10m':[3],'wind_direction_10m':[90],'uv_index':[2]}}
+        if 'openweathermap' in url:raise RuntimeError('unauthorized')
+        return {'status':'ok','data':{'aqi':80,'time':{'iso':now}}}
+    monkeypatch.setattr(module,'get',fake_get)
+    monkeypatch.setenv('OPENWEATHER_API_KEY','test');monkeypatch.setenv('AQICN_TOKEN','test')
+    frame,_=module.collect()
+    assert frame.iloc[0].aqi==80 and frame.iloc[0].uv==2
+    assert frame.iloc[0].source.startswith('open_meteo_modelled_current_fallback')
