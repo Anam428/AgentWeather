@@ -1,72 +1,78 @@
-# AgentWeather verification report
+# AgentWeather project report
 
-Public dashboard https://anam428-agentweather-dashboardapp-cn9hox.streamlit.app/
+Public dashboard https://anam428-agentweather-dashboardapp-cn9hox.streamlit.app
 
-This report records measured results and separates backend blockers from verified functionality. Historical validation uses Open-Meteo reanalysis and CAMS model estimates, so it does not establish station-observation forecast skill. Live source provenance distinguishes OpenWeather weather, AQICN station AQI and modelled supplements.
+## Architecture and sources
 
-## Model evaluation
+Six metric groups cover AQI, temperature, precipitation/rain probability, humidity, UV and wind speed/direction. Hopsworks Serverless project `agentweather_anam428` on `eu-west.cloud.hopsworks.ai:443` provides managed storage and a Model Registry. Four LangGraph agents share state and persistent logs. GitHub Actions handles hourly ingestion/forecasting, daily training and drift-triggered retraining. Streamlit reads the published artifact mirror.
 
-Selected model is sarimax_ar0, chosen using validation outcomes before test results were inspected. LSTM uses 24 chronological hourly timesteps. SARIMAX orders (0,0,0) and (1,0,0) are compared on validation. The 60/20/20 chronological splits have a 24-hour label purge at both boundaries.
+OpenWeather standard 2.5 endpoints supply weather. AQICN supplies station AQI only when its observation is within two hours of the aligned weather record. A recorded Karachi feed timestamp was 2025-03-04, so it was rejected as stale rather than presented as current. Open-Meteo/CAMS supplies clearly labelled AQI/UV estimates and historical air-quality fields. Historical weather is reanalysis. Modelled history does not establish accuracy against independent station observations.
 
-| Split | Rows | Boundary |
-| --- | --- | --- |
-| Training | 1243 | Ends 2026-11-22 18:00:00+00:00 |
-| Validation | 398 | 2026-11-23 19:00:00+00:00 to 2026-12-10 08:00:00+00:00 |
-| Test | 423 | 2026-12-11 09:00:00+00:00 to 2026-12-28 23:00:00+00:00 |
+### AQI scale safety
 
-## Selected model versus seasonal naive on untouched test
+The targeted collector audit found no OpenWeather Air Pollution endpoint or categorical 1–5 index in the AQI selection path. No arithmetic averaging combines that category with US AQI. The collector selects AQICN `aqi` when fresh, otherwise CAMS `us_aqi`, with `aqi_scale=US_AQI_0_500`. Station identity, source, original timestamp and acceptance status remain separate provenance fields. Explore data shows these fields, including display-only contract labels for older mirror rows. A value's numeric range alone is never used to infer its scale.
 
-| Output | Baseline RMSE | Selected RMSE | Selected MAE | Selected R² | Result |
-| --- | --- | --- | --- | --- | --- |
-| aqi | 24.2449 | 22.0960 | 17.5558 | 0.1800 | Better than naive |
-| temperature | 1.5764 | 1.9890 | 1.5514 | 0.7817 | Worse than naive |
-| precipitation | 0.0138 | 0.0109 | 0.0039 | -0.2661 | Better than naive |
-| rain_probability | 0.0688 | 0.0557 | 0.0217 | -0.3137 | Better than naive |
-| humidity | 18.0555 | 17.7872 | 13.0809 | 0.1340 | Better than naive |
-| uv | 0.1416 | 0.1619 | 0.1042 | 0.9897 | Worse than naive |
-| wind_speed | 0.9902 | 0.8605 | 0.6529 | -0.0692 | Better than naive |
-| wind_sin | 0.7639 | 0.7830 | 0.6526 | -0.5815 | Worse than naive |
-| wind_cos | 0.5279 | 0.5408 | 0.4270 | 0.0748 | Worse than naive |
+## Preprocessing and time
 
-## All model families
+Rows are aligned to UTC hourly timestamps. Duplicate timestamps retain the selected latest record. Causal forward fill covers at most two missing hours and missingness flags remain available. Targets are shifted 24 hours using original values and are never imputed. Newest 24 hours have no training label. Modelled source revisions and station/model distribution differences remain limitations.
 
-| Model | AQI RMSE | Temperature RMSE | Wind angular MAE, degrees | Rain Brier score |
+Hopsworks, ingestion and Forecast Ledger timestamps stay strictly UTC. The plotting dataframe is copied and `valid_at` is converted to `Asia/Karachi` immediately before plotting. The x-axis is `valid_at (PKT, UTC+5)`. This display change does not modify persisted state. AQI displays as an integer, temperature/wind speed/direction to one decimal, humidity/UV to one decimal, precipitation to two decimals and rain probability as integer percent.
+
+## Chronological evaluation
+
+The current production split specified for this update is **1,311 training / 421 validation / 446 untouched test rows**, with **25-hour boundary gaps** between the last included origin and the next partition's first origin. This excludes overlapping t+24 labels. Hyperparameters and promotion use validation, not test outcomes. The baseline predicts the t+24 value using the value available at t.
+
+The numeric tables below retain the previously recorded reference evaluation with **1,243 / 398 / 423 rows**. They are **not** relabelled as results from the 446-row test. No training or new metric evaluation was performed during this bounded dashboard/documentation pass. Current-window scores require the corresponding saved evaluation output to be supplied or separately authorized for inspection.
+
+Models include Ridge, Random Forest, a proper 24-hour temporal LSTM and SARIMAX orders (0,0,0)/(1,0,0). The reference validation-selected model was `sarimax_ar0`.
+
+### Recorded reference test results
+
+| Model | AQI RMSE | Temperature RMSE | angular_mae_degrees | Rain brier |
 | --- | --- | --- | --- | --- |
-| naive | 24.2449 | 1.5764 | 47.6643 | 0.00473 |
-| ridge | 29.1822 | 3.2629 | 58.0115 | 0.00464 |
-| random_forest | 26.3010 | 8.0593 | 59.1444 | 0.00259 |
-| sarimax_ar0 | 22.0960 | 1.9890 | 47.4774 | 0.00286 |
-| sarimax_ar1 | 23.0886 | 1.6636 | 49.6794 | 0.00272 |
-| lstm | 25.9052 | 4.6434 | 55.9106 | 0.00310 |
+| 24-hour naive | 24.2449 | 1.5764 | 47.6643 | 0.00473 |
+| Ridge | 29.1822 | 3.2629 | 58.0115 | 0.00464 |
+| Random Forest | 26.3010 | 8.0593 | 59.1444 | 0.00259 |
+| SARIMAX (0,0,0) | 22.0960 | 1.9890 | 47.4774 | 0.00286 |
+| SARIMAX (1,0,0) | 23.0886 | 1.6636 | 49.6794 | 0.00272 |
+| LSTM | 25.9052 | 4.6434 | 55.9106 | 0.00310 |
 
-Models lose to naive on several targets. Promotion uses mean baseline-normalized validation RMSE, which can trade improvements across targets. The test period is not used for promotion or hyperparameter selection. Full per-target results for every model and both validation/test windows are in verification/evaluation.json.
+### Selected reference model against naive
 
-## Rain reliability
+| Target | Naive RMSE | Selected RMSE | Selected MAE | Selected R² | Comparison |
+| --- | --- | --- | --- | --- | --- |
+| AQI | 24.2449 | 22.0960 | 17.5558 | 0.1800 | Better |
+| Temperature | 1.5764 | 1.9890 | 1.5514 | 0.7817 | Worse |
+| Precipitation | 0.0138 | 0.0109 | 0.0039 | -0.2661 | Better |
+| Rain occurrence target | 0.0688 | 0.0557 | 0.0217 | -0.3137 | Better |
+| Humidity | 18.0555 | 17.7872 | 13.0809 | 0.1340 | Better |
+| UV | 0.1416 | 0.1619 | 0.1042 | 0.9897 | Worse |
+| Wind speed | 0.9902 | 0.8605 | 0.6529 | -0.0692 | Better |
+| Wind sine | 0.7639 | 0.7830 | 0.6526 | -0.5815 | Worse |
+| Wind cosine | 0.5279 | 0.5408 | 0.4270 | 0.0748 | Worse |
 
-| Probability bin lower edge | Samples | Mean predicted probability | Observed rain frequency |
-| --- | --- | --- | --- |
-| 0.0 | 423 | 0.0139 | 0.0024 |
+Several models/targets lose to naive. Negative R² values are retained. Promotion uses mean baseline-normalized validation RMSE, so aggregate improvement can coexist with individual regressions. A recorded production comparison blocked a candidate score of 0.9354815573 against champion score 0.9351595888 on the same validation window.
 
-## Drift experiments
+For the reference selected model, the populated rain reliability bin contained 423 examples, mean probability 0.0139 and observed rain frequency 0.0024. Its Brier score was 0.00286. Sparse rain events limit calibration conclusions.
 
-Validation-calibrated data threshold is 4.405650 standard-deviation units. Model drift threshold is 2.0 times usual validation RMSE, with at least 12 matured forecast outcomes.
+## Alert, drift and LLM evaluation
 
-Controlled no-change windows numbered 51. Their measured alarm rate was 0.0%. An injected eight-standard-deviation AQI shift crossed the data threshold after 12 hours. The historical test alert rate was 0.0%. These controlled results do not establish operational false-alarm performance.
+Tests exercise all six hazard groups and all three audiences, daily/new-hazard report decisions, persistent shared state, missing-key and injected HTTP failures, deterministic fallback text, and call/failure logs. These are coverage and failure-handling checks, not measured real-world alert precision/recall. Recorded real calls include both `fallback` and `ok` statuses.
 
-Error-ratio experiments verify no model alarm at ratio 1 and an alarm at ratio 3. A separate integration test injects 12 matured erroneous ledger entries, verifies model drift, persists shared state across separate Store instances and invokes the retraining callback. GitHub Issue/workflow-summary notifications are implemented. Actual notification and fresh-runner restoration evidence will be recorded after the live workflow completes.
+The reference data threshold was 4.405650 standardized units, calibrated on validation windows. Fifty-one controlled no-change windows produced a 0% alarm rate. An injected eight-standard-deviation AQI shift was detected after 12 hours. The historical test alert rate was 0%. These controlled rates are not operational false-alarm estimates.
 
-## Agents and logs
+Model drift uses at least 12 matured forecast outcomes and a threshold of twice validation RMSE. Controlled experiments verify no alarm at error ratio 1 and detection at ratio 3. Integration tests exercise matured ledger errors and the actual retraining callback. A controlled live workflow recorded training started/completed, retained the better champion and published updated forecasts. [GitHub Issue #1](https://github.com/Anam428/AgentWeather/issues/1) is explicitly labelled as a controlled notification, not a real weather hazard.
 
-Fixed-rule coverage tests exercise all six metric groups and all three audiences. Daily/new-hazard report scheduling tests pass. Missing-key and injected HTTP failure tests verify deterministic fallback output, call status, prompt/response/latency records and persistent failure logs. These tests establish rule coverage and failure handling, not real-world alert precision/recall. No labelled hazard evaluation dataset has been supplied.
+## Hopsworks Serverless evidence
 
-## Storage verification
+Hopsworks SDK **4.8.8** successfully logged into `agentweather_anam428` and resolved `agentweather_anam428_featurestore`. Real inserts and subsequent independent SDK reads returned one matching record in each of observations, features, forecasts and logs. One features materialization wait exceeded a 240-second probe limit, then independent read-back confirmed the persisted record. This latency warning is retained rather than hidden.
 
-Original Hopsable SDK 4.8.8 login succeeded, but Feature Store lookup failed with HTTP 404 / 270008 and Registry upload failed with DataSet not found / 110011. Exact sanitized exceptions are in verification/sdk/hopsworks.json. A newly created Hopsworks Serverless project is under independent SDK verification. Its results supersede the old-host blocker when available.
+A registry probe uploaded and downloaded with SHA-256 `da60bebe365c1df3f37b26da1f657d8df1110faca9df964a9d82e0de27f41c8d`. A separate fresh runner loaded production Registry version 1 and completed finite nine-output inference. Actual primary write receipts included 2,273 observations, 2,273 feature rows, 240 ledger entries, state and logs. Later incremental runs also used Hopsworks as primary and refreshed the public mirror.
 
-## Automation and dashboard
+A narrow JKS compatibility fallback uses standard Java keytool and cryptography when the SDK parser fails. A disposable local interoperability check verified matching key/certificate and mode-0600 private files. TLS verification was not disabled. No credentials are included in this report.
 
-Hourly live workflow restores prior runner state, ingests recent modelled context plus available station observations, computes 24 future points, trains daily or on drift, persists state as a workflow artifact, and commits refreshed public JSON for Streamlit deployment. Its actual end-to-end results are recorded separately. Hosted KPI units are now on separate caption lines, with three cards per row. The dashboard displays UTC and Asia/Karachi input timestamps and retains a stale-data warning. Historical/live labels are driven by saved pipeline metadata.
+## Dashboard and limitations
 
-## Limitations
+The dashboard labels live versus historical state, displays input freshness and source provenance, and keeps ledger dates in UTC. Unit captions avoid truncated KPI values. SHAP displays only the top 15 features ranked by mean absolute saved values, with readable labels. A single saved explanation sample is local importance, not a global ranking.
 
-Managed Feature Store and Registry round trips require backend acceptance and are not claimed complete until verified. Long-term live forecast accuracy, alert quality and false alarms need observation over time. Hopsworks credentials must remain private. Modelled AQI history and AQICN station AQI are different distributions. Hourly GitHub schedules can be delayed. Public snapshots are automatically updated only after a successful live workflow commit.
+Long-term forecast skill, alert quality and operational drift false alarms require elapsed live operation and labelled outcomes. CAMS/reanalysis estimates differ from station truth. GitHub schedules and offline materialization can be delayed. The current split counts and older reference metric tables are deliberately distinguished. This limited pass did not retrain models, contact services or claim newly measured scores.

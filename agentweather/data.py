@@ -6,6 +6,9 @@ from requests.adapters import HTTPAdapter
 from urllib3.util.retry import Retry
 from .config import TARGETS, required
 
+# OpenWeather Air Pollution categories 1–5 are not ingested or blended here.
+AQI_SCALE='US_AQI_0_500'
+
 def get(url,params):
     # Do not expose request URLs containing API tokens through exceptions.
     try:
@@ -45,7 +48,7 @@ def collect():
 
     direction=np.deg2rad(c.get('wind_deg',np.nan))
     # pop is a provider forecast, never an observed training label.
-    row={'timestamp':t,'weather_timestamp':pd.to_datetime(c['dt'],unit='s',utc=True).isoformat(),'timestamp_normalization':'UTC hour floor','aqi':aqi_value,'temperature':c['temp'],'humidity':c['humidity'],'uv':meteo['uv_index'][ix],'wind_speed':c['wind_speed'],'wind_sin':np.sin(direction),'wind_cos':np.cos(direction),'precipitation':c.get('rain',{}).get('1h',0)+c.get('snow',{}).get('1h',0),'rain_probability':np.nan,'source':weather_source+'_'+aqi_source,'uv_source':'open_meteo_modelled','aqicn_timestamp':at.isoformat(),'aqi_source':aqi_source,'aqicn_station_accepted':bool(station_fresh),'timezone':'UTC','local_timezone':'Asia/Karachi','wind_unit':'m/s','precipitation_unit':'mm','precipitation_interval_hours':1,'temperature_unit':'degC','aqicn_timezone':aq['time'].get('tz','unknown')}
+    row={'timestamp':t,'weather_timestamp':pd.to_datetime(c['dt'],unit='s',utc=True).isoformat(),'timestamp_normalization':'UTC hour floor','aqi':aqi_value,'aqi_scale':AQI_SCALE,'aqi_station':os.getenv('AQICN_STATION','karachi') if station_fresh else 'CAMS model estimate','temperature':c['temp'],'humidity':c['humidity'],'uv':meteo['uv_index'][ix],'wind_speed':c['wind_speed'],'wind_sin':np.sin(direction),'wind_cos':np.cos(direction),'precipitation':c.get('rain',{}).get('1h',0)+c.get('snow',{}).get('1h',0),'rain_probability':np.nan,'source':weather_source+'_'+aqi_source,'uv_source':'open_meteo_modelled','aqicn_timestamp':at.isoformat(),'aqi_source':aqi_source,'aqicn_station_accepted':bool(station_fresh),'timezone':'UTC','local_timezone':'Asia/Karachi','wind_unit':'m/s','precipitation_unit':'mm','precipitation_interval_hours':1,'temperature_unit':'degC','aqicn_timezone':aq['time'].get('tz','unknown')}
     # UV is a labelled model estimate. Provider forecast probability is never used as observed truth.
     return pd.DataFrame([row]),{'weather':w,'air_quality':a}
 
@@ -106,6 +109,8 @@ def historical_air_quality(start,end):
         'hourly':'pm2_5,pm10,us_aqi,uv_index'})
     frame=pd.DataFrame(payload['hourly']).rename(columns={'time':'timestamp'})
     frame['timestamp']=pd.to_datetime(frame.timestamp,utc=True)
+    frame['aqi_scale']=AQI_SCALE
+    frame['aqi_station']='CAMS model estimate'
     frame['aq_source']='open_meteo_cams_modelled_air_quality'
     frame['aq_attribution']='Open-Meteo / CAMS'
     return frame
@@ -130,6 +135,7 @@ def recent_modelled():
     angle=np.deg2rad(d.wind_direction_10m)
     d['temperature']=d.temperature_2m;d['humidity']=d.relative_humidity_2m;d['wind_speed']=d.wind_speed_10m
     d['wind_sin']=np.sin(angle);d['wind_cos']=np.cos(angle);d['aqi']=d.us_aqi;d['uv']=d.uv_index;d['rain_probability']=np.nan
+    d['aqi_scale']=AQI_SCALE;d['aqi_station']='CAMS model estimate'
     d['source']='open_meteo_recent_modelled';d['aqi_source']='open_meteo_cams';d['uv_source']='open_meteo_cams'
     d['timezone']='UTC';d['local_timezone']='Asia/Karachi';d['wind_unit']='m/s';d['precipitation_unit']='mm';d['precipitation_interval_hours']=1;d['temperature_unit']='degC'
-    return d[['timestamp']+TARGETS+['pm2_5','pm10','source','aqi_source','uv_source','timezone','local_timezone','wind_unit','precipitation_unit','precipitation_interval_hours','temperature_unit']]
+    return d[['timestamp']+TARGETS+['pm2_5','pm10','aqi_scale','aqi_station','source','aqi_source','uv_source','timezone','local_timezone','wind_unit','precipitation_unit','precipitation_interval_hours','temperature_unit']]
