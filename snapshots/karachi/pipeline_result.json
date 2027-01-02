@@ -1,16 +1,12 @@
 {
   "mode": "live",
-  "primary_store": "hopsworks",
+  "primary_store": "artifact",
   "hopsworks_receipts": {
-    "observations": 180,
-    "features": 2292,
-    "raw": 1,
-    "ledger": 240,
-    "activity": 5,
-    "state": 1
+    "completed_groups": {},
+    "sync_error": "DeltaError"
   },
   "model_registry": "hopsworks",
-  "last_observation": "2027-01-02 11:00:00+00:00",
+  "last_observation": "2027-01-02 18:00:00+00:00",
   "station_ingested": false,
   "bootstrap_training": false,
   "extra_training_trigger": null,

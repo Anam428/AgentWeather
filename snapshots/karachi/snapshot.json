@@ -1,8 +1,8 @@
 {
   "mode": "live",
-  "last_observation": "2027-01-02 11:00:00+00:00",
+  "last_observation": "2027-01-02 18:00:00+00:00",
   "source": "OpenWeather / AQICN when fresh / labelled Open-Meteo-CAMS supplements",
-  "primary_store": "hopsworks",
+  "primary_store": "artifact",
   "model_registry": "hopsworks",
   "model": "sarimax_ar0"
 }
